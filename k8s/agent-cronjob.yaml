@@ -1,0 +1,102 @@
+# CostPilot Agent CronJob
+# Runs every 6 hours (offset 1 hour from scanner) to analyze findings via
+# Bedrock AI and open GitHub PRs with Terraform remediation.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: costpilot-agent
+  namespace: costpilot
+  labels:
+    app.kubernetes.io/name: costpilot
+    app.kubernetes.io/component: agent
+spec:
+  # Offset by 1 hour from the scanner (which runs at 0,6,12,18)
+  schedule: "0 1,7,13,19 * * *"
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  # Forbid concurrent runs to prevent conflicting PRs
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: costpilot
+        app.kubernetes.io/component: agent
+    spec:
+      backoffLimit: 2
+      # Hard timeout: 15 minutes (terraform operations can be slow)
+      activeDeadlineSeconds: 900
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: costpilot
+            app.kubernetes.io/component: agent
+        spec:
+          restartPolicy: OnFailure
+          # Init container clones the repo so the agent has fresh Terraform files
+          initContainers:
+            - name: clone-repo
+              image: alpine/git:latest
+              imagePullPolicy: IfNotPresent
+              resources:
+                requests:
+                  memory: "64Mi"
+                  cpu: "50m"
+                limits:
+                  memory: "128Mi"
+                  cpu: "100m"
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  # Clone the repository into the shared volume
+                  REPO_URL="https://${GITHUB_TOKEN}@github.com/${GITHUB_REPO}.git"
+                  git clone --depth 1 --branch "${GITHUB_BASE_BRANCH}" "${REPO_URL}" /workspace
+                  echo "Repository cloned successfully"
+              env:
+                - name: GITHUB_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: github-credentials
+                      key: GITHUB_TOKEN
+                - name: GITHUB_REPO
+                  valueFrom:
+                    secretKeyRef:
+                      name: github-credentials
+                      key: GITHUB_REPO
+                - name: GITHUB_BASE_BRANCH
+                  value: "main"
+              volumeMounts:
+                - name: terraform-workspace
+                  mountPath: /workspace
+          containers:
+            - name: agent
+              image: costpilot-agent:latest
+              imagePullPolicy: IfNotPresent
+              resources:
+                requests:
+                  memory: "256Mi"
+                  cpu: "250m"
+                limits:
+                  # Higher limits — agent runs terraform plan/apply
+                  memory: "512Mi"
+                  cpu: "500m"
+              envFrom:
+                - configMapRef:
+                    name: costpilot-config
+                - secretRef:
+                    name: aws-credentials
+                - secretRef:
+                    name: database-credentials
+                - secretRef:
+                    name: github-credentials
+              env:
+                # Additional env not in configmap/secrets
+                - name: GITHUB_BASE_BRANCH
+                  value: "main"
+              volumeMounts:
+                - name: terraform-workspace
+                  mountPath: /terraform
+                  subPath: terraform
+          volumes:
+            - name: terraform-workspace
+              emptyDir: {}

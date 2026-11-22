@@ -1,0 +1,70 @@
+# ============================================================
+# CostPilot .gitignore
+# ============================================================
+
+# ── Terraform ────────────────────────────────────────────────
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfvars
+!*.tfvars.example
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# ── Python ───────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+.env
+*.egg-info/
+*.egg
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+.coverage.*
+
+# ── Node / Dashboard ────────────────────────────────────────
+node_modules/
+.next/
+.vercel/
+.turbo/
+out/
+
+# ── Docker ───────────────────────────────────────────────────
+.docker/
+
+# ── IDE / Editor ─────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ── OS ───────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ── Secrets & Credentials ───────────────────────────────────
+*.pem
+*.key
+secrets.yaml
+!secrets.example.yaml
+.env.local
+.env.*.local
+
+# ── Logs ─────────────────────────────────────────────────────
+*.log
+logs/

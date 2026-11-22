@@ -1,0 +1,25 @@
+# CostPilot ConfigMap
+# Non-secret configuration shared by scanner and agent workloads
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: costpilot-config
+  namespace: costpilot
+  labels:
+    app.kubernetes.io/name: costpilot
+    app.kubernetes.io/managed-by: kustomize
+data:
+  # CPU utilization threshold (%) — instances below this are considered idle
+  CPU_THRESHOLD: "5.0"
+  # Number of days to look back for CloudWatch metrics
+  LOOKBACK_DAYS: "7"
+  # Maximum number of PRs the agent will open per run
+  MAX_PRS_PER_RUN: "5"
+  # Set to "true" to preview changes without creating PRs
+  DRY_RUN: "false"
+  # Application log level (DEBUG, INFO, WARNING, ERROR)
+  LOG_LEVEL: "INFO"
+  # AWS Bedrock model used for cost analysis
+  BEDROCK_MODEL_ID: "anthropic.claude-3-haiku-20240307-v1:0"
+  # Path where Terraform files are mounted inside the agent container
+  TERRAFORM_DIR: "/terraform"

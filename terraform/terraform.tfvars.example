@@ -1,0 +1,16 @@
+# -----------------------------------------------------------------------------
+# CostPilot — Example Variable Values
+# -----------------------------------------------------------------------------
+# Copy this file to terraform.tfvars and adjust as needed.
+# NEVER commit real credentials or secrets — use environment variables or a
+# secrets manager for AWS access keys.
+# -----------------------------------------------------------------------------
+
+aws_region   = "us-east-1"
+environment  = "dev"
+project_name = "costpilot"
+
+common_tags = {
+  Team  = "platform-engineering"
+  Owner = "your-name@example.com"
+}

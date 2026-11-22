@@ -1,0 +1,21 @@
+# CostPilot Kustomize Configuration
+# Apply all manifests with: kubectl apply -k k8s/
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Override namespace for all resources
+namespace: costpilot
+
+# Resources in dependency order
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  # NOTE: secrets.example.yaml is for reference only.
+  # Copy to secrets.yaml with real values before applying.
+  # - secrets.yaml
+  - scanner-cronjob.yaml
+  - agent-cronjob.yaml
+
+# Common labels applied to all resources
+commonLabels:
+  app.kubernetes.io/part-of: costpilot

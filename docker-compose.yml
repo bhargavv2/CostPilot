@@ -1,0 +1,84 @@
+# CostPilot — Local Development Stack
+# Start everything: docker compose up -d
+# Rebuild after code changes: docker compose up -d --build
+version: "3.9"
+
+services:
+  # ──────────────────────────────────────────────────────────
+  # PostgreSQL — stores scans, findings, and recommendations
+  # ──────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: costpilot-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: costpilot
+      POSTGRES_PASSWORD: costpilot
+      POSTGRES_DB: costpilot
+    volumes:
+      # Persist data across restarts
+      - pgdata:/var/lib/postgresql/data
+      # Auto-run schema on first start
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U costpilot"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ──────────────────────────────────────────────────────────
+  # Scanner — scans AWS for wasteful resources
+  # ──────────────────────────────────────────────────────────
+  scanner:
+    build:
+      context: ./scanner
+      dockerfile: Dockerfile
+    container_name: costpilot-scanner
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      # Override DATABASE_URL to point to the local Postgres container
+      DATABASE_URL: postgresql://costpilot:costpilot@postgres:5432/costpilot
+    healthcheck:
+      # Scanner is a batch job; check that the process is alive
+      test: ["CMD-SHELL", "pgrep -f 'python' || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ──────────────────────────────────────────────────────────
+  # Agent — analyzes findings and opens remediation PRs
+  # ──────────────────────────────────────────────────────────
+  agent:
+    build:
+      context: ./agent
+      dockerfile: Dockerfile
+    container_name: costpilot-agent
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://costpilot:costpilot@postgres:5432/costpilot
+      GITHUB_BASE_BRANCH: main
+    volumes:
+      # Mount local terraform directory so agent can read/modify files
+      - ./terraform:/terraform:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f 'python' || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  pgdata:
+    driver: local
