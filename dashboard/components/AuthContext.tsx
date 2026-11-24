@@ -3,6 +3,12 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { User, AwsAccountConnection } from "@/lib/types";
 
+interface PasswordResetRequest {
+  email: string;
+  token: string;
+  expiresAt: number;
+}
+
 interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
@@ -14,6 +20,8 @@ interface AuthContextType {
     provider: "google" | "github",
     profile?: { name: string; email: string; avatarUrl?: string }
   ) => Promise<boolean>;
+  requestPasswordReset: (email: string) => Promise<{ success: boolean; resetLink: string; token: string }>;
+  resetPassword: (email: string, token: string, newPassword: string) => Promise<boolean>;
   logout: () => void;
   saveAwsConnection: (conn: AwsAccountConnection) => void;
   disconnectAws: () => void;
@@ -128,6 +136,58 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return true;
   };
 
+  const requestPasswordReset = async (
+    email: string
+  ): Promise<{ success: boolean; resetLink: string; token: string }> => {
+    const token = `rst_${Math.random().toString(36).substring(2, 10)}${Date.now().toString(36)}`;
+    const expiresAt = Date.now() + 60 * 60 * 1000; // 1 hour validity
+
+    // Store in localStorage
+    const saved = localStorage.getItem("costpilot_reset_tokens");
+    const tokens: Record<string, PasswordResetRequest> = saved ? JSON.parse(saved) : {};
+    tokens[token] = { email, token, expiresAt };
+    localStorage.setItem("costpilot_reset_tokens", JSON.stringify(tokens));
+
+    const resetLink = `/reset-password?token=${token}&email=${encodeURIComponent(email)}`;
+    return { success: true, resetLink, token };
+  };
+
+  const resetPassword = async (
+    email: string,
+    token: string,
+    newPassword: string
+  ): Promise<boolean> => {
+    const saved = localStorage.getItem("costpilot_reset_tokens");
+    const tokens: Record<string, PasswordResetRequest> = saved ? JSON.parse(saved) : {};
+
+    const request = tokens[token];
+    if (!request) {
+      throw new Error("Invalid or expired password reset link.");
+    }
+
+    if (Date.now() > request.expiresAt) {
+      throw new Error("Password reset link has expired. Please request a new one.");
+    }
+
+    // Successfully reset: clean up token
+    delete tokens[token];
+    localStorage.setItem("costpilot_reset_tokens", JSON.stringify(tokens));
+
+    // Update stored user credentials if matches
+    const savedUser = localStorage.getItem("costpilot_user");
+    if (savedUser) {
+      const parsed = JSON.parse(savedUser);
+      if (parsed.email.toLowerCase() === email.toLowerCase()) {
+        localStorage.setItem(
+          "costpilot_user",
+          JSON.stringify({ ...parsed, passwordUpdated: true })
+        );
+      }
+    }
+
+    return true;
+  };
+
   const logout = () => {
     setUser(null);
     setAwsConnection(null);
@@ -198,6 +258,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         signup,
         loginWithSocial,
+        requestPasswordReset,
+        resetPassword,
         logout,
         saveAwsConnection,
         disconnectAws,
