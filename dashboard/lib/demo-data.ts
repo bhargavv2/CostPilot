@@ -1,4 +1,5 @@
 import {
+  ArchitectureComparison,
   AuditLogEntry,
   DashboardStats,
   Finding,
@@ -8,6 +9,7 @@ import {
   SavingsByType,
   SavingsTrend,
   Scan,
+  TrustedAdvisorCheck,
 } from "./types";
 
 export const DEMO_STATS: DashboardStats = {
@@ -1001,3 +1003,267 @@ export const DEMO_SAVINGS_TREND: SavingsTrend[] = [
   { date: "Nov 18", cumulative: 581.17, daily: 195.00 },
   { date: "Nov 20", cumulative: 1428.50, daily: 847.33 },
 ];
+
+export const DEMO_TRUSTED_ADVISOR_CHECKS: TrustedAdvisorCheck[] = [
+  {
+    id: "ta-cost-001",
+    category: "cost",
+    name: "Amazon EC2 Low Utilization Instances",
+    status: "action_recommended",
+    flaggedResources: 5,
+    potentialSavings: 433.91,
+    description: "Instances with average CPU < 5% and network I/O < 5 MB/day over a 14-day lookback window.",
+    recommendation: "Terminate or downsize flagged EC2 instances via automated CostPilot Terraform PRs.",
+  },
+  {
+    id: "ta-cost-002",
+    category: "cost",
+    name: "Unattached EBS gp2/gp3/io2 Volumes",
+    status: "action_recommended",
+    flaggedResources: 6,
+    potentialSavings: 407.00,
+    description: "EBS storage volumes in 'available' state for > 14 days with zero I/O operations.",
+    recommendation: "Create final snapshots where required and safely delete orphan volumes via Terraform.",
+  },
+  {
+    id: "ta-cost-003",
+    category: "cost",
+    name: "Unassociated Elastic IP Addresses",
+    status: "action_recommended",
+    flaggedResources: 3,
+    potentialSavings: 10.95,
+    description: "Allocated IPv4 addresses not associated with running instances or active network interfaces.",
+    recommendation: "Release idle Elastic IPs to eliminate recurring AWS hourly charges.",
+  },
+  {
+    id: "ta-perf-001",
+    category: "performance",
+    name: "High Utilization Graviton3 Migration Candidates",
+    status: "action_recommended",
+    flaggedResources: 4,
+    potentialSavings: 285.40,
+    description: "Compute-heavy c5/m5 workloads eligible for AWS Graviton3 (c7g/m7g) with 25% better price-performance.",
+    recommendation: "Upgrade instance types to ARM-based Graviton3 processors.",
+  },
+  {
+    id: "ta-perf-002",
+    category: "performance",
+    name: "EBS Provisioned IOPS (io2) Over-allocation",
+    status: "investigation_recommended",
+    flaggedResources: 2,
+    potentialSavings: 390.00,
+    description: "io2 volumes provisioned for 5,000 IOPS consuming less than 120 IOPS at peak.",
+    recommendation: "Migrate to gp3 with provisioned throughput to achieve identical SLA at 70% lower cost.",
+  },
+  {
+    id: "ta-fault-001",
+    category: "fault_tolerance",
+    name: "Single-AZ EC2 Workloads (Lack of Multi-AZ)",
+    status: "action_recommended",
+    flaggedResources: 3,
+    description: "Production workloads deployed in a single Availability Zone without Auto Scaling fallback.",
+    recommendation: "Migrate to multi-AZ Auto Scaling Group spanning us-east-1a and us-east-1b.",
+  },
+  {
+    id: "ta-sec-001",
+    category: "security",
+    name: "Unencrypted EBS Volumes at Rest",
+    status: "investigation_recommended",
+    flaggedResources: 2,
+    description: "Volumes created without default AWS KMS customer-managed key encryption.",
+    recommendation: "Enable KMS key encryption on target volumes in Terraform baseline.",
+  },
+  {
+    id: "ta-sec-002",
+    category: "security",
+    name: "Security Groups Unrestricted Ingress (Port 22/3389)",
+    status: "ok",
+    flaggedResources: 0,
+    description: "No security groups permit global 0.0.0.0/0 ingress to management ports.",
+    recommendation: "Compliant with AWS Well-Architected Security Pillar.",
+  },
+];
+
+export const DEMO_ARCHITECTURE_COMPARISON: ArchitectureComparison = {
+  title: "Full-Stack Enterprise Cloud Redesign",
+  existingBudgetMonthly: 2840.00,
+  recommendedBudgetMonthly: 1180.00,
+  monthlySavings: 1660.00,
+  savingsPercentage: 58.5,
+  annualSavings: 19920.00,
+  efficiencyGain: "+240% Throughput, -45ms P99 Latency",
+  wellArchitectedScoreBefore: 42,
+  wellArchitectedScoreAfter: 96,
+  components: [
+    {
+      layer: "Compute",
+      legacyService: "4x Unmanaged c5.2xlarge EC2 (Single-AZ)",
+      legacyCost: 992.80,
+      legacyEfficiency: "Single-point-of-failure, 12% avg CPU, no auto-scaling",
+      recommendedService: "Multi-AZ AWS ECS Fargate on Graviton3 (c7g)",
+      recommendedCost: 348.00,
+      recommendedEfficiency: "Multi-AZ auto-scaling, zero idle waste, ARM64 efficiency (+25%)",
+      improvementSummary: "Replaces idle monolithic instances with serverless container tasks that scale to zero during off-peak hours.",
+      pillarAlignments: ["Cost Optimization", "Reliability", "Performance Efficiency"],
+    },
+    {
+      layer: "Storage",
+      legacyService: "Legacy gp2 & Over-provisioned io2 (5000 IOPS)",
+      legacyCost: 580.00,
+      legacyEfficiency: "Detached orphan volumes, unoptimized provisioned IOPS charges",
+      recommendedService: "Standardized gp3 (3,000 baseline IOPS) + S3 Glacier Archive",
+      recommendedCost: 165.00,
+      recommendedEfficiency: "Burst throughput up to 125 MB/s, automatic cold lifecycle pruning",
+      improvementSummary: "Converts legacy gp2 and idle io2 storage into cost-effective gp3 with automated snapshot lifecycle policies.",
+      pillarAlignments: ["Cost Optimization", "Operational Excellence"],
+    },
+    {
+      layer: "Database",
+      legacyService: "Self-managed PostgreSQL on EC2 m5.xlarge",
+      legacyCost: 480.00,
+      legacyEfficiency: "Manual backups, zero failover replication, maintenance downtime",
+      recommendedService: "Amazon Aurora Serverless v2 PostgreSQL (Multi-AZ)",
+      recommendedCost: 220.00,
+      recommendedEfficiency: "Automated point-in-time recovery, dynamic ACU scaling, 99.99% SLA",
+      improvementSummary: "Transitions fragile self-hosted database to managed serverless Aurora with sub-second replication and instant scaling.",
+      pillarAlignments: ["Reliability", "Security", "Cost Optimization"],
+    },
+    {
+      layer: "Networking & CDN",
+      legacyService: "Direct EC2 Origin Ingress & Unassociated EIPs",
+      legacyCost: 460.00,
+      legacyEfficiency: "High internet data egress fees, DDoS vulnerability, no caching",
+      recommendedService: "Amazon CloudFront CDN + ElastiCache Serverless Redis",
+      recommendedCost: 185.00,
+      recommendedEfficiency: "85% cache hit ratio, origin shield protection, sub-millisecond reads",
+      improvementSummary: "Offloads 85% of static and dynamic API traffic to the edge, slashing EC2 bandwidth costs while accelerating global latency.",
+      pillarAlignments: ["Performance Efficiency", "Security", "Cost Optimization"],
+    },
+    {
+      layer: "Security",
+      legacyService: "Default AWS Managed Keys, Public Subnet Hosts",
+      legacyCost: 327.20,
+      legacyEfficiency: "Exposed public interfaces, lack of centralized audit trails",
+      recommendedService: "AWS KMS Customer-Managed Keys + VPC PrivateLink Endpoints",
+      recommendedCost: 262.00,
+      recommendedEfficiency: "Isolated private subnets, envelope encryption, SOC2/HIPAA compliance",
+      improvementSummary: "Removes public IP exposure by routing traffic entirely through AWS PrivateLink and dedicated encrypted gateways.",
+      pillarAlignments: ["Security", "Operational Excellence"],
+    },
+  ],
+  migrationTerraformHcl: `# =============================================================================
+# CostPilot Target Architecture: AWS Well-Architected & Cost-Optimized Blueprint
+# Monthly Budget: $1,180.00/mo (Saved $1,660.00/mo — 58.5% Budget Reduction)
+# Pillars: Cost Optimization • Performance Efficiency • Reliability • Security
+# =============================================================================
+
+# 1. Multi-AZ VPC with Private Subnets & VPC Endpoints
+resource "aws_vpc" "well_architected" {
+  cidr_block           = "10.0.0.0/16"
+  enable_dns_hostnames = true
+  enable_dns_support   = true
+
+  tags = {
+    Name       = "costpilot-target-vpc"
+    tf_address = "aws_vpc.well_architected"
+    Compliance = "well-architected"
+  }
+}
+
+# 2. Serverless Graviton3 Container Compute (Replaces 4x oversized c5.2xlarge)
+resource "aws_ecs_cluster" "app_cluster" {
+  name = "costpilot-optimized-cluster"
+
+  setting {
+    name  = "containerInsights"
+    value = "enabled"
+  }
+}
+
+resource "aws_ecs_task_definition" "app_task" {
+  family                   = "costpilot-workload"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = "1024"
+  memory                   = "2048"
+  runtime_platform {
+    cpu_architecture        = "ARM64" # AWS Graviton3: 25% price-performance gain
+    operating_system_family = "LINUX"
+  }
+
+  container_definitions = jsonencode([{
+    name      = "api-service"
+    image     = "128949014901.dkr.ecr.us-east-1.amazonaws.com/api:latest"
+    essential = true
+    portMappings = [{ containerPort = 8080, hostPort = 8080 }]
+  }])
+}
+
+# 3. Amazon Aurora Serverless v2 PostgreSQL (Replaces self-managed EC2 Postgres)
+resource "aws_rds_cluster" "aurora_serverless" {
+  cluster_identifier = "costpilot-aurora-cluster"
+  engine             = "aurora-postgresql"
+  engine_mode        = "provisioned"
+  engine_version     = "15.4"
+  database_name      = "costpilot"
+  master_username    = "dbadmin"
+  manage_master_user_password = true
+
+  serverlessv2_scaling_configuration {
+    min_capacity = 0.5 # Scales down to 0.5 ACU ($0.06/hr) during low traffic
+    max_capacity = 8.0
+  }
+
+  storage_encrypted = true
+  deletion_protection = true
+
+  tags = {
+    tf_address = "aws_rds_cluster.aurora_serverless"
+    Tier       = "database"
+  }
+}
+
+# 4. Standardized gp3 Storage with S3 Glacier Lifecycle
+resource "aws_ebs_volume" "app_persistent_storage" {
+  availability_zone = "us-east-1a"
+  size              = 100
+  type              = "gp3"
+  iops              = 3000 # Baseline included free with gp3
+  throughput        = 125  # Baseline included free with gp3
+  encrypted         = true
+
+  tags = {
+    Name       = "costpilot-app-gp3"
+    tf_address = "aws_ebs_volume.app_persistent_storage"
+  }
+}
+
+# 5. Amazon CloudFront Global Edge Cache (Cuts 85% of origin egress bandwidth)
+resource "aws_cloudfront_distribution" "api_cdn" {
+  enabled             = true
+  is_ipv6_enabled     = true
+  default_root_object = "index.html"
+
+  origin {
+    domain_name = "api.internal.costpilot.io"
+    origin_id   = "CostPilotOrigin"
+  }
+
+  default_cache_behavior {
+    allowed_methods  = ["GET", "HEAD", "OPTIONS"]
+    cached_methods   = ["GET", "HEAD"]
+    target_origin_id = "CostPilotOrigin"
+    viewer_protocol_policy = "redirect-to-https"
+
+    forwarded_values {
+      query_string = false
+      cookies { forward = "none" }
+    }
+  }
+
+  viewer_certificate {
+    cloudfront_default_certificate = true
+  }
+}`,
+};
+

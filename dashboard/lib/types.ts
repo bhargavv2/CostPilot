@@ -186,3 +186,64 @@ export interface Column<T> {
   render?: (item: T) => React.ReactNode;
   className?: string;
 }
+
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  role: "admin" | "finops_lead" | "developer";
+  awsConnected: boolean;
+  connectedAccountId?: string;
+  azureDbConnected?: boolean;
+}
+
+export interface AwsAccountConnection {
+  accountId: string;
+  accountName: string;
+  roleArn?: string;
+  accessKeyId?: string;
+  region: string;
+  aiEngine: "bedrock" | "gemini";
+  geminiModel?: string;
+  azureDbUrl?: string;
+  connectedAt: string;
+  lastScanAt?: string;
+  status: "connected" | "syncing" | "error";
+}
+
+export interface TrustedAdvisorCheck {
+  id: string;
+  category: "cost" | "performance" | "security" | "fault_tolerance" | "service_limits";
+  name: string;
+  status: "action_recommended" | "investigation_recommended" | "ok";
+  flaggedResources: number;
+  potentialSavings?: number;
+  description: string;
+  recommendation: string;
+}
+
+export interface ArchitectureComponent {
+  layer: "Compute" | "Storage" | "Database" | "Networking & CDN" | "Security";
+  legacyService: string;
+  legacyCost: number;
+  legacyEfficiency: string;
+  recommendedService: string;
+  recommendedCost: number;
+  recommendedEfficiency: string;
+  improvementSummary: string;
+  pillarAlignments: string[];
+}
+
+export interface ArchitectureComparison {
+  title: string;
+  existingBudgetMonthly: number;
+  recommendedBudgetMonthly: number;
+  monthlySavings: number;
+  savingsPercentage: number;
+  annualSavings: number;
+  efficiencyGain: string;
+  wellArchitectedScoreBefore: number;
+  wellArchitectedScoreAfter: number;
+  components: ArchitectureComponent[];
+  migrationTerraformHcl: string;
+}
