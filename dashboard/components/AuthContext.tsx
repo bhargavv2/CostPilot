@@ -20,7 +20,15 @@ interface AuthContextType {
     provider: "google" | "github",
     profile?: { name: string; email: string; avatarUrl?: string }
   ) => Promise<boolean>;
-  requestPasswordReset: (email: string) => Promise<{ success: boolean; resetLink: string; token: string }>;
+  requestPasswordReset: (
+    email: string
+  ) => Promise<{
+    success: boolean;
+    resetLink: string;
+    token: string;
+    delivered?: boolean;
+    gmailInboxUrl?: string;
+  }>;
   resetPassword: (email: string, token: string, newPassword: string) => Promise<boolean>;
   logout: () => void;
   saveAwsConnection: (conn: AwsAccountConnection) => void;
@@ -138,7 +146,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const requestPasswordReset = async (
     email: string
-  ): Promise<{ success: boolean; resetLink: string; token: string }> => {
+  ): Promise<{
+    success: boolean;
+    resetLink: string;
+    token: string;
+    delivered?: boolean;
+    gmailInboxUrl?: string;
+  }> => {
     const token = `rst_${Math.random().toString(36).substring(2, 10)}${Date.now().toString(36)}`;
     const expiresAt = Date.now() + 60 * 60 * 1000; // 1 hour validity
 
@@ -149,7 +163,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem("costpilot_reset_tokens", JSON.stringify(tokens));
 
     const resetLink = `/reset-password?token=${token}&email=${encodeURIComponent(email)}`;
-    return { success: true, resetLink, token };
+
+    try {
+      const res = await fetch("/api/auth/send-reset-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, token }),
+      });
+      const data = await res.json();
+      return {
+        success: true,
+        resetLink,
+        token,
+        delivered: data.delivered,
+        gmailInboxUrl: data.gmailInboxUrl || `https://mail.google.com`,
+      };
+    } catch (e) {
+      return {
+        success: true,
+        resetLink,
+        token,
+        delivered: false,
+        gmailInboxUrl: "https://mail.google.com",
+      };
+    }
   };
 
   const resetPassword = async (
