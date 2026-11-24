@@ -4,27 +4,23 @@
 
 @layer base {
   :root {
-    --background: 222 47% 4%;
-    --foreground: 210 40% 98%;
+    --background: 240 10% 4%;
+    --foreground: 0 0% 98%;
   }
 
   body {
-    background-color: #07090e;
-    background-image:
-      radial-gradient(at 0% 0%, rgba(79, 70, 229, 0.15) 0px, transparent 50%),
-      radial-gradient(at 100% 0%, rgba(6, 182, 212, 0.12) 0px, transparent 50%),
-      radial-gradient(at 50% 100%, rgba(147, 51, 234, 0.12) 0px, transparent 50%),
-      radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px);
-    background-size: 100% 100%, 100% 100%, 100% 100%, 28px 28px;
+    background-color: #090a0d;
+    background-image: radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+    background-size: 24px 24px;
     background-attachment: fixed;
     min-height: 100vh;
-    color: #f1f5f9;
+    color: #e4e4e7;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+    scrollbar-color: rgba(255, 255, 255, 0.12) transparent;
   }
 
   *::-webkit-scrollbar {
@@ -37,144 +33,79 @@
   }
 
   *::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.15);
+    background: rgba(255, 255, 255, 0.12);
     border-radius: 9999px;
   }
 
   *::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.2);
   }
 
   ::selection {
-    background: rgba(99, 102, 241, 0.4);
+    background: rgba(255, 255, 255, 0.18);
     color: #ffffff;
   }
 }
 
 @layer components {
-  /* Apple/Vercel Frosted Liquid Glass */
+  /* Clean, Minimal, Non-Vibrant Card Styling */
   .glass {
-    background: rgba(13, 18, 30, 0.65);
-    backdrop-filter: blur(20px) saturate(190%);
-    -webkit-backdrop-filter: blur(20px) saturate(190%);
+    background: rgba(18, 20, 26, 0.7);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
     border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 20px;
-    box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.12),
-      inset 0 -1px 0 0 rgba(255, 255, 255, 0.02),
-      0 12px 32px -8px rgba(0, 0, 0, 0.5);
-    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
-                border-color 0.2s ease,
-                background-color 0.2s ease,
-                box-shadow 0.2s ease;
+    border-radius: 16px;
+    box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4);
+    transition: border-color 0.15s ease, background-color 0.15s ease;
   }
 
   .glass:hover {
     border-color: rgba(255, 255, 255, 0.14);
-    box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.18),
-      0 16px 40px -10px rgba(0, 0, 0, 0.6);
   }
 
   .glass-card {
-    background: rgba(15, 23, 42, 0.55);
-    backdrop-filter: blur(24px) saturate(180%);
-    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    background: rgba(18, 20, 26, 0.6);
     border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 20px;
-    box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.1),
-      0 10px 30px -10px rgba(0, 0, 0, 0.45);
+    border-radius: 16px;
   }
 
   .glass-pill {
-    background: rgba(255, 255, 255, 0.06);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 9999px;
-    padding: 3px 12px;
+    padding: 3px 10px;
     font-size: 0.725rem;
-    font-weight: 600;
+    font-weight: 500;
   }
 
   .glass-nav {
-    background: rgba(10, 14, 26, 0.75);
-    backdrop-filter: blur(24px) saturate(190%);
-    -webkit-backdrop-filter: blur(24px) saturate(190%);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(12, 14, 18, 0.85);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
   }
 
   .glass-input {
-    background: rgba(255, 255, 255, 0.04);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: rgba(255, 255, 255, 0.03);
     border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 12px;
-    padding: 8px 14px;
+    border-radius: 10px;
+    padding: 8px 12px;
     color: #ffffff;
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
     outline: none;
-    transition: all 0.2s ease;
+    transition: border-color 0.15s ease;
   }
 
   .glass-input:focus {
-    background: rgba(255, 255, 255, 0.08);
-    border-color: rgba(6, 182, 212, 0.6);
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.3);
     outline: none;
-    box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.2);
   }
-
-  .glass-badge-emerald {
-    background: rgba(16, 185, 129, 0.12);
-    border: 1px solid rgba(16, 185, 129, 0.28);
-    color: #34d399;
-  }
-
-  .glass-badge-cyan {
-    background: rgba(6, 182, 212, 0.12);
-    border: 1px solid rgba(6, 182, 212, 0.28);
-    color: #38bdf8;
-  }
-
-  .glass-badge-purple {
-    background: rgba(168, 85, 247, 0.12);
-    border: 1px solid rgba(168, 85, 247, 0.28);
-    color: #c084fc;
-  }
-
-  .glass-badge-amber {
-    background: rgba(245, 158, 11, 0.12);
-    border: 1px solid rgba(245, 158, 11, 0.28);
-    color: #fbbf24;
-  }
-
-  .glass-badge-rose {
-    background: rgba(244, 63, 94, 0.12);
-    border: 1px solid rgba(244, 63, 94, 0.28);
-    color: #fb7185;
-  }
-}
-
-@keyframes pulseGlow {
-  0%, 100% {
-    opacity: 0.6;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.03);
-  }
-}
-
-.animate-pulse-glow {
-  animation: pulseGlow 4s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .glass,
   .glass:hover {
     transition: none;
-    transform: none;
   }
 }

@@ -9,18 +9,18 @@ export default function DemoBanner() {
   if (dismissed) return null;
 
   return (
-    <div className="w-full px-4 sm:px-8 pt-1">
+    <div className="w-full px-4 sm:px-8 pt-2">
       <div className="mx-auto max-w-7xl">
-        <div className="glass px-4 py-2 flex items-center justify-between text-xs text-slate-300 border border-indigo-500/20 bg-indigo-950/30">
+        <div className="glass px-3.5 py-2 flex items-center justify-between text-xs text-zinc-300 border border-zinc-800 bg-zinc-900/60 rounded-lg">
           <div className="flex items-center gap-2">
-            <Info className="w-4 h-4 text-cyan-400 shrink-0" />
+            <Info className="w-4 h-4 text-zinc-400 shrink-0" />
             <span>
-              <strong className="text-white font-semibold">Demo & Simulation Mode Active:</strong> Showing real-world scanned patterns and verified savings. AWS teardown has preserved this live audit trail for recruiters.
+              <strong className="text-zinc-100 font-medium">Demo & Audit Mode Active:</strong> Scanned patterns and verified savings. Connect your AWS account via the &ldquo;Plugin AWS&rdquo; button above for live scans.
             </span>
           </div>
           <button
             onClick={() => setDismissed(true)}
-            className="p-1 hover:text-white transition-colors"
+            className="p-1 text-zinc-500 hover:text-zinc-300 transition-colors"
             aria-label="Dismiss banner"
           >
             <X className="w-3.5 h-3.5" />

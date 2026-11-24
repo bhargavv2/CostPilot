@@ -13,6 +13,7 @@ import {
   Clock,
   ShieldCheck,
   Server,
+  Zap,
 } from "lucide-react";
 import StatCard from "@/components/StatCard";
 import GlassCard from "@/components/GlassCard";
@@ -49,56 +50,59 @@ export default async function OverviewPage() {
   const featuredPR = prs[0];
 
   return (
-    <div className="space-y-8 animate-fade-in">
-      {/* Hero Banner */}
-      <div className="glass p-8 sm:p-10 relative overflow-hidden border border-white/10 bg-gradient-to-br from-indigo-950/40 via-slate-900/60 to-cyan-950/30">
-        <div className="max-w-4xl space-y-4 relative z-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-mono font-medium bg-gradient-to-r from-purple-500/20 to-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-            <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-            Autonomous FinOps • Bedrock GenAI Diagnosis • GitOps Apply
+    <div className="space-y-6 animate-fade-in text-zinc-200">
+      {/* Clean, Simple Hero Section */}
+      <div className="glass p-6 sm:p-8 border border-white/[0.08] bg-zinc-900/40">
+        <div className="max-w-3xl space-y-3">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono text-zinc-400 bg-zinc-800 border border-zinc-700">
+            <Sparkles className="w-3 h-3 text-zinc-300" />
+            Autonomous FinOps • Bedrock & Gemini • Well-Architected Framework
           </div>
 
-          <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight leading-tight">
-            Stop Cloud Waste Without Breaking Production.
+          <h1 className="text-2xl sm:text-4xl font-bold text-zinc-100 tracking-tight leading-snug">
+            Autonomous AWS Cost Optimization & Infrastructure Redesign
           </h1>
 
-          <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl font-normal">
-            CostPilot continuously scans your AWS infrastructure for idle EC2 instances,
-            orphan EBS gp3/io2 volumes, and unused Elastic IPs. Amazon Bedrock evaluates safety
-            while deterministic code opens verified Terraform pull requests.
+          <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed font-normal">
+            CostPilot scans your AWS infrastructure for idle EC2 instances, unattached EBS volumes, and unassociated Elastic IPs. AI diagnoses safe remediations while deterministic code opens verified Terraform pull requests.
           </p>
 
-          <div className="flex flex-wrap items-center gap-3 pt-2">
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <Link
               href="/findings"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-purple-600 via-indigo-600 to-cyan-500 hover:from-purple-500 hover:to-cyan-400 transition-all shadow-xl shadow-purple-600/30"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-zinc-900 bg-zinc-100 hover:bg-white transition-colors"
             >
-              Inspect {findings.length} Flagged Resources
+              <span>Inspect {findings.length} Flagged Resources</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
+
+            <Link
+              href="/architecture"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold text-zinc-200 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 transition-colors"
+            >
+              <Zap className="w-3.5 h-3.5 text-zinc-300" />
+              <span>Well-Architected Redesign (-58.5% Budget)</span>
+            </Link>
+
             <Link
               href="/pull-requests"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-200 bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 transition-all"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-200 transition-colors"
             >
               Review {prs.filter((p) => p.pr_status === "open").length} Open PRs
             </Link>
           </div>
         </div>
-
-        {/* Ambient Top Light Accents */}
-        <div className="absolute -top-24 -right-24 w-96 h-96 bg-purple-500/15 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-cyan-500/15 rounded-full blur-3xl pointer-events-none" />
       </div>
 
-      {/* KPI Metric Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+      {/* KPI Metric Cards Grid - Simple & High Contrast */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <StatCard
           title="Monthly Spend Reduced"
           value={formatCurrency(stats.total_savings)}
           change="+$439/mo"
           trend="up"
           subtitle={`Annualized: ${formatCurrency(stats.annual_savings)}/yr`}
-          icon={<DollarSign className="w-6 h-6 text-emerald-400" />}
+          icon={<DollarSign className="w-5 h-5 text-emerald-400" />}
         />
         <StatCard
           title="Resources Scanned"
@@ -106,30 +110,30 @@ export default async function OverviewPage() {
           change="+18 new"
           trend="up"
           subtitle={`${stats.findings_count} waste candidates identified`}
-          icon={<Layers className="w-6 h-6 text-cyan-400" />}
+          icon={<Layers className="w-5 h-5 text-zinc-300" />}
         />
         <StatCard
           title="Active Remediation PRs"
           value={`${stats.prs_open} Open / ${stats.prs_merged} Merged`}
           subtitle={`Avg merge velocity: ${stats.avg_pr_cycle_time}`}
-          icon={<GitPullRequest className="w-6 h-6 text-purple-400" />}
+          icon={<GitPullRequest className="w-5 h-5 text-zinc-300" />}
         />
         <StatCard
           title="Safety Verification"
           value={stats.guardrail_pass_rate}
           subtitle={`${stats.protected_count} protected workloads safeguarded`}
-          icon={<ShieldCheck className="w-6 h-6 text-emerald-400" />}
+          icon={<ShieldCheck className="w-5 h-5 text-emerald-400" />}
         />
       </div>
 
       {/* Main Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Cumulative Savings Trend Area Chart (2 Cols) */}
         <div className="lg:col-span-2">
           <GlassCard
             title="Realized & Projected Cost Optimization ($/mo)"
             subtitle="Verified monthly FinOps savings over the past 30 days"
-            icon={<TrendingUp className="w-4 h-4" />}
+            icon={<TrendingUp className="w-4 h-4 text-zinc-400" />}
           >
             <SavingsChart data={savingsTrend} />
           </GlassCard>
@@ -140,7 +144,7 @@ export default async function OverviewPage() {
           <GlassCard
             title="Waste by Resource Family"
             subtitle="Identified optimization by category"
-            icon={<Cpu className="w-4 h-4" />}
+            icon={<Cpu className="w-4 h-4 text-zinc-400" />}
           >
             <SavingsByTypeChart data={savingsByType} />
           </GlassCard>
@@ -148,36 +152,36 @@ export default async function OverviewPage() {
       </div>
 
       {/* Second Row: Featured PR & Team Breakdown */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Featured Live Remediation PR */}
         <div className="lg:col-span-2">
           <GlassCard
             title="Live Remediation in Progress"
-            subtitle="Deterministic Terraform PR opened by Bedrock agent"
-            icon={<GitPullRequest className="w-4 h-4" />}
+            subtitle="Deterministic Terraform PR opened by Bedrock / Gemini agent"
+            icon={<GitPullRequest className="w-4 h-4 text-zinc-400" />}
           >
-            <div className="space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-4 rounded-2xl bg-white/[0.03] border border-white/08">
+            <div className="space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-xl bg-zinc-900/60 border border-zinc-800 text-xs">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs text-purple-400 font-bold">
+                    <span className="font-mono text-xs text-zinc-200 font-bold bg-zinc-800 px-2 py-0.5 rounded border border-zinc-700">
                       PR #{featuredPR.pr_number}
                     </span>
-                    <span className="text-xs text-slate-400">•</span>
-                    <span className="text-xs text-slate-200 font-medium">
+                    <span className="text-zinc-500">•</span>
+                    <span className="text-zinc-300 font-medium">
                       {featuredPR.branch_name}
                     </span>
-                    <span className="glass-pill text-[10px] text-cyan-300 border-cyan-500/30">
+                    <span className="glass-pill text-[10px] text-zinc-300 border-zinc-700">
                       Open
                     </span>
                   </div>
-                  <h4 className="text-sm font-bold text-white mt-1">
+                  <h4 className="text-xs font-semibold text-zinc-100 mt-1">
                     {featuredPR.title}
                   </h4>
                 </div>
 
                 <div className="text-right">
-                  <span className="text-xs text-slate-400 block">Est. Impact</span>
+                  <span className="text-[11px] text-zinc-400 block">Est. Impact</span>
                   <span className="font-mono text-emerald-400 font-bold text-sm">
                     +{formatCurrency(featuredPR.estimated_savings)}/mo
                   </span>
@@ -198,7 +202,7 @@ export default async function OverviewPage() {
           <GlassCard
             title="Waste by Engineering Team"
             subtitle="Cost optimization opportunities per department"
-            icon={<Server className="w-4 h-4" />}
+            icon={<Server className="w-4 h-4 text-zinc-400" />}
           >
             <SavingsByTeamChart data={savingsByTeam} />
           </GlassCard>
@@ -209,7 +213,7 @@ export default async function OverviewPage() {
       <GlassCard
         title="Recent Cloud Waste Discoveries"
         subtitle="Runtime resources correlated with exact Terraform code addresses • Click any row to inspect"
-        icon={<ShieldCheck className="w-4 h-4" />}
+        icon={<ShieldCheck className="w-4 h-4 text-zinc-400" />}
       >
         <OverviewFindingsTable findings={findings} />
       </GlassCard>

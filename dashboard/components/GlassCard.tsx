@@ -16,23 +16,23 @@ export default function GlassCard({
   icon,
   children,
   className,
-  hoverable = true,
+  hoverable = false,
 }: GlassCardProps) {
   return (
     <div
       className={cn(
-        "glass p-6 overflow-hidden relative",
-        hoverable ? "hover:translate-y-[-2px] transition-transform duration-200" : "",
+        "glass p-6 overflow-hidden relative border border-zinc-800 bg-zinc-950/60 rounded-xl",
+        hoverable ? "hover:border-zinc-700 transition-colors duration-200" : "",
         className
       )}
     >
       {(title || icon) && (
-        <div className="flex items-center justify-between pb-4 mb-4 border-b border-white/[0.08]">
-          <div className="flex items-center gap-3">
-            {icon && <div className="text-cyan-400">{icon}</div>}
+        <div className="flex items-center justify-between pb-3.5 mb-4 border-b border-zinc-800">
+          <div className="flex items-center gap-2.5">
+            {icon && <div className="text-zinc-400">{icon}</div>}
             <div>
-              {title && <h3 className="text-sm font-semibold text-white tracking-wide">{title}</h3>}
-              {subtitle && <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>}
+              {title && <h3 className="text-sm font-semibold text-zinc-100 tracking-tight">{title}</h3>}
+              {subtitle && <p className="text-xs text-zinc-400 mt-0.5">{subtitle}</p>}
             </div>
           </div>
         </div>

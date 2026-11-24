@@ -26,20 +26,20 @@ const CustomTooltip = ({ active, payload, label }: TooltipProps) => {
   if (active && payload && payload.length) {
     const cumulative = payload.find((p) => p.dataKey === "cumulative")?.value || 0;
     return (
-      <div className="glass px-4 py-3 border border-cyan-500/40 text-xs shadow-2xl backdrop-blur-2xl">
-        <p className="font-mono text-cyan-300 font-semibold tracking-wider text-[11px] uppercase">
+      <div className="glass px-3 py-2 border border-zinc-700 bg-zinc-950 text-xs shadow-lg">
+        <p className="font-mono text-zinc-400 font-medium text-[10px] uppercase">
           {label}
         </p>
-        <div className="mt-2 space-y-1">
-          <p className="text-white text-xs">
+        <div className="mt-1 space-y-0.5">
+          <p className="text-zinc-200 text-xs">
             Cumulative Savings:{" "}
-            <span className="font-mono font-bold text-emerald-400 text-sm">
+            <span className="font-mono font-bold text-emerald-400 text-xs">
               ${cumulative.toFixed(2)}
             </span>
-            <span className="text-slate-400 text-[10px]"> /mo</span>
+            <span className="text-zinc-500 text-[10px]"> /mo</span>
           </p>
-          <p className="text-slate-400 text-[11px] font-mono">
-            Annualized Impact: ${(cumulative * 12).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/yr
+          <p className="text-zinc-400 text-[10px] font-mono">
+            Annualized: ${(cumulative * 12).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/yr
           </p>
         </div>
       </div>
@@ -50,34 +50,33 @@ const CustomTooltip = ({ active, payload, label }: TooltipProps) => {
 
 export default function SavingsChart({ data }: SavingsChartProps) {
   return (
-    <div className="w-full h-72 sm:h-80">
+    <div className="w-full h-64 sm:h-72">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart
           data={data}
-          margin={{ top: 15, right: 15, left: -10, bottom: 0 }}
+          margin={{ top: 10, right: 10, left: -15, bottom: 0 }}
         >
           <defs>
-            <linearGradient id="savingsGlowGradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="#7c5cff" stopOpacity={0.7} />
-              <stop offset="45%" stopColor="#00d4ff" stopOpacity={0.25} />
-              <stop offset="95%" stopColor="#00d4ff" stopOpacity={0.0} />
+            <linearGradient id="cleanSavingsGradient" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor="#10b981" stopOpacity={0.2} />
+              <stop offset="95%" stopColor="#10b981" stopOpacity={0.0} />
             </linearGradient>
           </defs>
           <CartesianGrid
-            strokeDasharray="4 4"
-            stroke="rgba(255, 255, 255, 0.08)"
+            strokeDasharray="3 3"
+            stroke="rgba(255, 255, 255, 0.05)"
             vertical={false}
           />
           <XAxis
             dataKey="date"
-            stroke="rgba(255, 255, 255, 0.5)"
-            fontSize={11}
+            stroke="rgba(255, 255, 255, 0.4)"
+            fontSize={10}
             tickLine={false}
-            axisLine={{ stroke: "rgba(255, 255, 255, 0.12)" }}
+            axisLine={{ stroke: "rgba(255, 255, 255, 0.08)" }}
           />
           <YAxis
-            stroke="rgba(255, 255, 255, 0.5)"
-            fontSize={11}
+            stroke="rgba(255, 255, 255, 0.4)"
+            fontSize={10}
             tickLine={false}
             axisLine={false}
             tickFormatter={(val) => `$${val}`}
@@ -86,12 +85,12 @@ export default function SavingsChart({ data }: SavingsChartProps) {
           <Area
             type="monotone"
             dataKey="cumulative"
-            stroke="#00d4ff"
-            strokeWidth={3}
+            stroke="#10b981"
+            strokeWidth={2}
             fillOpacity={1}
-            fill="url(#savingsGlowGradient)"
-            dot={{ r: 3, fill: "#00d4ff", strokeWidth: 1, stroke: "#ffffff" }}
-            activeDot={{ r: 6, fill: "#7c5cff", stroke: "#00d4ff", strokeWidth: 2 }}
+            fill="url(#cleanSavingsGradient)"
+            dot={{ r: 2.5, fill: "#10b981", strokeWidth: 1, stroke: "#090a0d" }}
+            activeDot={{ r: 4.5, fill: "#10b981", stroke: "#ffffff", strokeWidth: 1.5 }}
           />
         </AreaChart>
       </ResponsiveContainer>

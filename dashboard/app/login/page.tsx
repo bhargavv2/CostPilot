@@ -9,7 +9,6 @@ import {
   Mail,
   User as UserIcon,
   ArrowRight,
-  Sparkles,
   ShieldCheck,
   CheckCircle2,
   Key,
@@ -55,45 +54,39 @@ export default function LoginPage() {
     setEmail("bhargav@costpilot.io");
     setPassword("EnterpriseFinOps2024!");
     setName("Bhargav Sai");
-    setMessage("Demo credentials populated! Click Sign In to enter.");
+    setMessage("Demo credentials populated. Click Sign In to enter.");
   };
 
   return (
-    <div className="min-h-[82vh] flex items-center justify-center py-10 px-4 animate-fade-in">
-      <div className="relative w-full max-w-md">
-        {/* Glow ambient background aura */}
-        <div className="absolute -top-16 -left-16 w-72 h-72 bg-purple-600/20 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-16 -right-16 w-72 h-72 bg-cyan-600/20 rounded-full blur-3xl pointer-events-none" />
-
-        <div className="glass p-8 sm:p-10 border border-white/15 bg-slate-950/80 rounded-3xl shadow-2xl relative z-10 space-y-6">
+    <div className="min-h-[80vh] flex items-center justify-center py-10 px-4 animate-fade-in">
+      <div className="w-full max-w-md">
+        <div className="glass p-8 sm:p-10 border border-zinc-800 bg-zinc-950/90 rounded-2xl shadow-xl space-y-6">
           {/* Brand Logo & Header */}
           <div className="text-center space-y-2">
-            <div className="inline-flex w-12 h-12 rounded-2xl bg-gradient-to-tr from-purple-600 via-indigo-500 to-cyan-400 p-[1px] shadow-lg shadow-indigo-500/30 mb-2">
-              <div className="w-full h-full bg-[#07090e] rounded-2xl flex items-center justify-center">
-                <Compass className="w-6 h-6 text-cyan-300" />
-              </div>
+            <div className="inline-flex w-11 h-11 rounded-xl bg-zinc-900 border border-zinc-800 items-center justify-center mb-1">
+              <Compass className="w-5 h-5 text-zinc-200" />
             </div>
 
-            <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              {mode === "signin" ? "Welcome to CostPilot" : "Create FinOps Account"}
+            <h1 className="text-2xl font-bold text-zinc-100 tracking-tight">
+              {mode === "signin" ? "Sign in to CostPilot" : "Create FinOps Account"}
             </h1>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-zinc-400">
               Autonomous AWS FinOps • Bedrock & Gemini • Well-Architected Framework
             </p>
           </div>
 
           {/* Toggle Tabs */}
-          <div className="flex items-center bg-white/[0.04] p-1 rounded-2xl border border-white/10 text-xs">
+          <div className="flex items-center bg-zinc-900 p-1 rounded-xl border border-zinc-800 text-xs">
             <button
               type="button"
               onClick={() => {
                 setMode("signin");
                 setMessage(null);
               }}
-              className={`w-1/2 py-2 rounded-xl font-bold transition-all ${
+              className={`w-1/2 py-2 rounded-lg font-medium transition-all ${
                 mode === "signin"
-                  ? "bg-purple-600/40 text-white border border-purple-400/30 shadow-md"
-                  : "text-slate-400 hover:text-white"
+                  ? "bg-zinc-800 text-zinc-100 shadow-sm"
+                  : "text-zinc-400 hover:text-zinc-200"
               }`}
             >
               Sign In
@@ -104,10 +97,10 @@ export default function LoginPage() {
                 setMode("signup");
                 setMessage(null);
               }}
-              className={`w-1/2 py-2 rounded-xl font-bold transition-all ${
+              className={`w-1/2 py-2 rounded-lg font-medium transition-all ${
                 mode === "signup"
-                  ? "bg-purple-600/40 text-white border border-purple-400/30 shadow-md"
-                  : "text-slate-400 hover:text-white"
+                  ? "bg-zinc-800 text-zinc-100 shadow-sm"
+                  : "text-zinc-400 hover:text-zinc-200"
               }`}
             >
               Sign Up
@@ -116,8 +109,8 @@ export default function LoginPage() {
 
           {/* Notification Message */}
           {message && (
-            <div className="p-3 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-xs text-cyan-300 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 shrink-0 text-cyan-400" />
+            <div className="p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-300 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
               <span>{message}</span>
             </div>
           )}
@@ -125,12 +118,12 @@ export default function LoginPage() {
           {/* Auth Form */}
           <form onSubmit={handleSubmit} className="space-y-4 text-xs">
             {mode === "signup" && (
-              <div className="space-y-1">
-                <label className="text-slate-300 font-mono text-[11px] block">
+              <div className="space-y-1.5">
+                <label className="text-zinc-300 font-medium block">
                   Full Name
                 </label>
                 <div className="relative">
-                  <UserIcon className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                  <UserIcon className="w-4 h-4 text-zinc-500 absolute left-3 top-3" />
                   <input
                     type="text"
                     required
@@ -143,12 +136,12 @@ export default function LoginPage() {
               </div>
             )}
 
-            <div className="space-y-1">
-              <label className="text-slate-300 font-mono text-[11px] block">
+            <div className="space-y-1.5">
+              <label className="text-zinc-300 font-medium block">
                 Work Email
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                <Mail className="w-4 h-4 text-zinc-500 absolute left-3 top-3" />
                 <input
                   type="email"
                   required
@@ -160,12 +153,12 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <div className="space-y-1">
-              <label className="text-slate-300 font-mono text-[11px] block">
+            <div className="space-y-1.5">
+              <label className="text-zinc-300 font-medium block">
                 Password
               </label>
               <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                <Lock className="w-4 h-4 text-zinc-500 absolute left-3 top-3" />
                 <input
                   type="password"
                   required
@@ -180,26 +173,26 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex items-center justify-center gap-2 py-3 rounded-xl font-bold text-white bg-gradient-to-r from-purple-600 via-indigo-600 to-cyan-500 hover:from-purple-500 hover:to-cyan-400 shadow-xl shadow-purple-600/30 transition-all text-xs active:scale-[0.98] disabled:opacity-50 mt-2"
+              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl font-medium text-zinc-900 bg-zinc-100 hover:bg-white transition-all text-xs active:scale-[0.99] disabled:opacity-50 mt-2 shadow-sm"
             >
-              <span>{loading ? "Authenticating..." : mode === "signin" ? "Sign In to Dashboard" : "Create Account & Connect AWS"}</span>
+              <span>{loading ? "Authenticating..." : mode === "signin" ? "Sign In to Dashboard" : "Create Account & Continue"}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
 
           {/* Quick Demo Access Button */}
-          <div className="pt-2 border-t border-white/10 text-center space-y-3">
+          <div className="pt-2 border-t border-zinc-800 text-center space-y-3">
             <button
               type="button"
               onClick={handleDemoFill}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-slate-300 border border-white/10 text-[11px] transition-colors font-mono"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 text-xs transition-colors"
             >
-              <Key className="w-3.5 h-3.5 text-cyan-400" />
+              <Key className="w-3.5 h-3.5 text-zinc-400" />
               <span>Fill One-Click Demo Credentials</span>
             </button>
 
-            <p className="text-[10px] text-slate-500 font-mono">
-              Enterprise Role: FinOps Lead • AWS Account Hub: #128949014901
+            <p className="text-[11px] text-zinc-500 font-mono">
+              Role: FinOps Lead • AWS Account: #128949014901
             </p>
           </div>
         </div>

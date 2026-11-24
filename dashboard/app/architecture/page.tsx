@@ -4,7 +4,6 @@ import React, { useState } from "react";
 import {
   ShieldCheck,
   TrendingUp,
-  TrendingDown,
   Sparkles,
   Layers,
   ArrowRight,
@@ -18,9 +17,6 @@ import {
   Cpu,
   DollarSign,
   Activity,
-  FileCode,
-  Check,
-  X,
   Code2,
 } from "lucide-react";
 import GlassCard from "@/components/GlassCard";
@@ -42,82 +38,78 @@ export default function ArchitecturePage() {
   });
 
   return (
-    <div className="space-y-8 animate-fade-in">
-      {/* Hero Banner */}
-      <div className="glass p-8 sm:p-10 relative overflow-hidden border border-white/10 bg-gradient-to-br from-indigo-950/40 via-purple-950/30 to-cyan-950/30">
-        <div className="max-w-4xl space-y-3 relative z-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-mono font-medium bg-gradient-to-r from-purple-500/20 to-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-            <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-            AWS Well-Architected Framework • Trusted Advisor Diagnostics • Cloud Redesign Studio
+    <div className="space-y-6 animate-fade-in text-zinc-200">
+      {/* Clean, Simple Hero Section */}
+      <div className="glass p-6 sm:p-8 border border-white/[0.08] bg-zinc-900/40">
+        <div className="max-w-3xl space-y-3">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono text-zinc-400 bg-zinc-800 border border-zinc-700">
+            <Sparkles className="w-3 h-3 text-zinc-300" />
+            AWS Well-Architected Framework • Trusted Advisor Diagnostics • Target Blueprint
           </div>
 
-          <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight leading-tight">
-            Next-Gen Cloud Architecture: 58.5% Lower Budget, Higher Efficiency.
+          <h1 className="text-2xl sm:text-4xl font-bold text-zinc-100 tracking-tight leading-snug">
+            Cloud Architecture Redesign: -58.5% Budget Reduction
           </h1>
 
-          <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-3xl">
-            CostPilot analyzed your AWS infrastructure telemetry using Amazon Bedrock and Google Gemini to detect &ldquo;bad services&rdquo; (oversized single-AZ EC2s, unmanaged databases, and orphan io2 volumes). Here is your verified, well-architected target blueprint that slashes monthly spend while dramatically improving availability and performance.
+          <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed font-normal">
+            CostPilot analyzed your AWS infrastructure telemetry using Amazon Bedrock and Google Gemini to detect inefficient and defective services (oversized single-AZ EC2s, unmanaged databases, and orphan io2 storage). Below is the recommended target architecture with higher efficiency and significantly lower monthly cost.
           </p>
         </div>
-
-        {/* Ambient Top Light Accents */}
-        <div className="absolute -top-24 -right-24 w-96 h-96 bg-purple-500/15 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-cyan-500/15 rounded-full blur-3xl pointer-events-none" />
       </div>
 
-      {/* KPI Comparison Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* KPI Comparison Grid - High Contrast & Clean */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         {/* Current Monthly Budget */}
-        <div className="glass p-5 border border-rose-500/20 bg-rose-950/10">
-          <span className="text-[11px] font-mono text-rose-400 uppercase tracking-wider font-semibold">
+        <div className="glass p-5 border border-zinc-800 bg-zinc-900/40">
+          <span className="text-[11px] font-mono text-zinc-400 uppercase tracking-wider font-medium">
             Current Legacy Spend
           </span>
-          <h2 className="text-2xl sm:text-3xl font-black text-white mt-1">
+          <h2 className="text-2xl font-bold text-zinc-100 mt-1">
             {formatCurrency(comparison.existingBudgetMonthly)}
-            <span className="text-xs text-slate-400 font-normal"> /mo</span>
+            <span className="text-xs text-zinc-500 font-normal"> /mo</span>
           </h2>
-          <p className="text-xs text-rose-300/80 mt-1 font-mono">
+          <p className="text-[11px] text-zinc-400 mt-1 font-mono">
             Unmanaged EC2, gp2, & orphan io2 waste
           </p>
         </div>
 
         {/* Recommended Target Budget */}
-        <div className="glass p-5 border border-emerald-500/30 bg-emerald-950/20">
-          <span className="text-[11px] font-mono text-emerald-400 uppercase tracking-wider font-semibold">
+        <div className="glass p-5 border border-emerald-800/40 bg-zinc-900/40">
+          <span className="text-[11px] font-mono text-emerald-400 uppercase tracking-wider font-medium">
             Recommended Target Spend
           </span>
-          <h2 className="text-2xl sm:text-3xl font-black text-emerald-400 mt-1">
+          <h2 className="text-2xl font-bold text-emerald-400 mt-1">
             {formatCurrency(comparison.recommendedBudgetMonthly)}
-            <span className="text-xs text-slate-400 font-normal"> /mo</span>
+            <span className="text-xs text-zinc-400 font-normal"> /mo</span>
           </h2>
-          <p className="text-xs text-emerald-300 mt-1 font-mono font-bold">
+          <p className="text-[11px] text-emerald-300 mt-1 font-mono">
             -{comparison.savingsPercentage}% Budget Reduction (-{formatCurrency(comparison.monthlySavings)}/mo)
           </p>
         </div>
 
         {/* Efficiency Gain */}
-        <div className="glass p-5 border border-cyan-500/20 bg-cyan-950/10">
-          <span className="text-[11px] font-mono text-cyan-400 uppercase tracking-wider font-semibold">
+        <div className="glass p-5 border border-zinc-800 bg-zinc-900/40">
+          <span className="text-[11px] font-mono text-zinc-400 uppercase tracking-wider font-medium">
             Performance Gain
           </span>
-          <h2 className="text-2xl sm:text-3xl font-black text-cyan-300 mt-1">
+          <h2 className="text-2xl font-bold text-zinc-100 mt-1">
             +240%
           </h2>
-          <p className="text-xs text-slate-300 mt-1 font-mono">
+          <p className="text-[11px] text-zinc-400 mt-1 font-mono">
             Graviton3 + CloudFront Edge Caching
           </p>
         </div>
 
         {/* Well-Architected Score */}
-        <div className="glass p-5 border border-purple-500/20 bg-purple-950/10">
-          <span className="text-[11px] font-mono text-purple-400 uppercase tracking-wider font-semibold">
+        <div className="glass p-5 border border-zinc-800 bg-zinc-900/40">
+          <span className="text-[11px] font-mono text-zinc-400 uppercase tracking-wider font-medium">
             Well-Architected Rating
           </span>
-          <h2 className="text-2xl sm:text-3xl font-black text-white mt-1 flex items-center gap-2">
-            <span className="text-purple-400">96</span>
-            <span className="text-xs text-slate-400 font-normal">/ 100 (up from 42)</span>
+          <h2 className="text-2xl font-bold text-zinc-100 mt-1 flex items-center gap-1.5">
+            <span>96</span>
+            <span className="text-xs text-zinc-500 font-normal">/ 100 (up from 42)</span>
           </h2>
-          <p className="text-xs text-slate-300 mt-1 font-mono">
+          <p className="text-[11px] text-zinc-400 mt-1 font-mono">
             Aligned with all 5 AWS Pillars
           </p>
         </div>
@@ -127,25 +119,25 @@ export default function ArchitecturePage() {
       <GlassCard
         title="AWS Trusted Advisor & 5-Pillar Diagnostics"
         subtitle="Identified service health defects and automated remediation advice"
-        icon={<ShieldCheck className="w-5 h-5 text-emerald-400" />}
+        icon={<ShieldCheck className="w-4 h-4 text-zinc-400" />}
       >
         <div className="space-y-4">
           {/* Pillar Filter Pills */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {[
               { id: "ALL", label: "All Checks" },
               { id: "cost", label: "Cost Optimization" },
               { id: "performance", label: "Performance Efficiency" },
-              { id: "fault_tolerance", label: "Reliability & Fault Tolerance" },
+              { id: "fault_tolerance", label: "Reliability" },
               { id: "security", label: "Security" },
             ].map((p) => (
               <button
                 key={p.id}
                 onClick={() => setActivePillar(p.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                   activePillar === p.id
-                    ? "bg-purple-600/40 text-white border border-purple-400/30 shadow-md"
-                    : "text-slate-400 hover:text-white bg-white/[0.03]"
+                    ? "bg-zinc-100 text-zinc-900 font-semibold"
+                    : "text-zinc-400 hover:text-zinc-200 bg-zinc-900 border border-zinc-800"
                 }`}
               >
                 {p.label}
@@ -162,24 +154,18 @@ export default function ArchitecturePage() {
               return (
                 <div
                   key={check.id}
-                  className={`p-4 rounded-2xl border transition-all ${
-                    isAction
-                      ? "bg-rose-950/15 border-rose-500/30"
-                      : isInvestigate
-                      ? "bg-amber-950/15 border-amber-500/30"
-                      : "bg-emerald-950/15 border-emerald-500/30"
-                  }`}
+                  className="p-4 rounded-xl border border-zinc-800 bg-zinc-900/30 text-xs space-y-2"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="space-y-1">
+                    <div>
                       <div className="flex items-center gap-2">
                         <span
-                          className={`glass-pill text-[10px] uppercase font-mono font-bold ${
+                          className={`glass-pill text-[10px] uppercase font-mono font-medium ${
                             isAction
-                              ? "bg-rose-500/20 text-rose-300 border-rose-500/30"
+                              ? "bg-rose-950/30 text-rose-300 border-rose-800/40"
                               : isInvestigate
-                              ? "bg-amber-500/20 text-amber-300 border-amber-500/30"
-                              : "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
+                              ? "bg-amber-950/30 text-amber-300 border-amber-800/40"
+                              : "bg-emerald-950/30 text-emerald-300 border-emerald-800/40"
                           }`}
                         >
                           {isAction
@@ -188,11 +174,11 @@ export default function ArchitecturePage() {
                             ? "Investigation"
                             : "Healthy"}
                         </span>
-                        <span className="text-[10px] font-mono text-slate-400 uppercase">
+                        <span className="text-[10px] font-mono text-zinc-500 uppercase">
                           {check.category.replace("_", " ")}
                         </span>
                       </div>
-                      <h4 className="text-sm font-bold text-white mt-1">
+                      <h4 className="text-xs font-bold text-zinc-100 mt-1">
                         {check.name}
                       </h4>
                     </div>
@@ -204,13 +190,13 @@ export default function ArchitecturePage() {
                     )}
                   </div>
 
-                  <p className="text-xs text-slate-300 mt-2 leading-relaxed">
+                  <p className="text-zinc-400 text-xs leading-relaxed">
                     {check.description}
                   </p>
 
-                  <div className="mt-3 pt-2.5 border-t border-white/10 flex items-start gap-1.5 text-xs text-cyan-300 font-medium">
-                    <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5 text-cyan-400" />
-                    <span><strong>Fix:</strong> {check.recommendation}</span>
+                  <div className="pt-2 border-t border-zinc-800/80 text-xs text-zinc-300">
+                    <span className="text-zinc-500">Fix: </span>
+                    <span>{check.recommendation}</span>
                   </div>
                 </div>
               );
@@ -223,58 +209,58 @@ export default function ArchitecturePage() {
       <GlassCard
         title="Side-by-Side Infrastructure Transformation"
         subtitle="Replacing fragile, expensive legacy services with modern, high-efficiency cloud primitives"
-        icon={<Layers className="w-5 h-5 text-cyan-400" />}
+        icon={<Layers className="w-4 h-4 text-zinc-400" />}
       >
         <div className="space-y-4">
-          <div className="overflow-x-auto rounded-2xl border border-white/10">
+          <div className="overflow-x-auto rounded-xl border border-zinc-800">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="bg-white/[0.04] border-b border-white/10 text-slate-400 font-mono text-[11px] uppercase">
-                  <th className="py-3.5 px-4 font-semibold">Cloud Layer</th>
-                  <th className="py-3.5 px-4 font-semibold text-rose-300">
+                <tr className="bg-zinc-900/80 border-b border-zinc-800 text-zinc-400 font-mono text-[11px] uppercase">
+                  <th className="py-3 px-4 font-semibold">Cloud Layer</th>
+                  <th className="py-3 px-4 font-semibold text-zinc-300">
                     Existing Architecture (Defective & Costly)
                   </th>
-                  <th className="py-3.5 px-4 font-semibold text-emerald-300">
+                  <th className="py-3 px-4 font-semibold text-zinc-300">
                     Recommended Architecture (Well-Architected & Cheap)
                   </th>
-                  <th className="py-3.5 px-4 font-semibold text-right">Budget Delta</th>
+                  <th className="py-3 px-4 font-semibold text-right">Budget Delta</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.06]">
+              <tbody className="divide-y divide-zinc-800/60">
                 {comparison.components.map((c, idx) => (
-                  <tr key={idx} className="hover:bg-white/[0.03] transition-colors">
+                  <tr key={idx} className="hover:bg-zinc-900/30 transition-colors">
                     {/* Layer */}
-                    <td className="py-4 px-4 font-mono font-bold text-white whitespace-nowrap">
+                    <td className="py-3.5 px-4 font-mono font-semibold text-zinc-200 whitespace-nowrap">
                       {c.layer}
                     </td>
 
                     {/* Legacy Service */}
-                    <td className="py-4 px-4 space-y-1">
-                      <span className="font-semibold text-rose-300 block">
+                    <td className="py-3.5 px-4 space-y-1">
+                      <span className="font-medium text-zinc-300 block">
                         {c.legacyService}
                       </span>
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-[11px] text-zinc-400">
                         {c.legacyEfficiency}
                       </p>
-                      <span className="text-[11px] font-mono text-slate-400 block">
+                      <span className="text-[10px] font-mono text-zinc-500 block">
                         Cost: {formatCurrency(c.legacyCost)}/mo
                       </span>
                     </td>
 
                     {/* Target Service */}
-                    <td className="py-4 px-4 space-y-1">
-                      <span className="font-semibold text-emerald-300 block flex items-center gap-1.5">
+                    <td className="py-3.5 px-4 space-y-1">
+                      <span className="font-semibold text-emerald-400 block flex items-center gap-1.5">
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         {c.recommendedService}
                       </span>
-                      <p className="text-[11px] text-slate-300">
+                      <p className="text-[11px] text-zinc-300">
                         {c.improvementSummary}
                       </p>
-                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                         {c.pillarAlignments.map((pill, pi) => (
                           <span
                             key={pi}
-                            className="glass-pill text-[9px] bg-purple-500/10 text-purple-300 border-purple-500/20"
+                            className="glass-pill text-[9px] bg-zinc-800 text-zinc-400 border-zinc-700"
                           >
                             {pill}
                           </span>
@@ -283,14 +269,14 @@ export default function ArchitecturePage() {
                     </td>
 
                     {/* Budget Delta */}
-                    <td className="py-4 px-4 text-right whitespace-nowrap">
-                      <span className="font-mono text-xs line-through text-slate-500 block">
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      <span className="font-mono text-xs line-through text-zinc-500 block">
                         {formatCurrency(c.legacyCost)}/mo
                       </span>
                       <span className="font-mono text-sm font-bold text-emerald-400 block">
                         {formatCurrency(c.recommendedCost)}/mo
                       </span>
-                      <span className="text-[10px] font-mono text-emerald-300">
+                      <span className="text-[10px] font-mono text-emerald-400">
                         Save -{formatCurrency(c.legacyCost - c.recommendedCost)}
                       </span>
                     </td>
@@ -306,15 +292,15 @@ export default function ArchitecturePage() {
       <GlassCard
         title="Ready-to-Apply Well-Architected Terraform Blueprint"
         subtitle="Deterministic HCL code that deploys the recommended architecture"
-        icon={<Code2 className="w-5 h-5 text-purple-400" />}
+        icon={<Code2 className="w-4 h-4 text-zinc-400" />}
       >
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-2xl bg-white/[0.03] border border-white/08 text-xs font-mono">
-            <span className="text-slate-300">
-              Target Blueprint: <code className="text-cyan-300">terraform/well_architected_target.tf</code>
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-zinc-900/60 border border-zinc-800 text-xs font-mono">
+            <span className="text-zinc-300">
+              Target Blueprint: <code className="text-zinc-200">terraform/well_architected_target.tf</code>
             </span>
             <span className="text-emerald-400 font-bold">
-              Annual Projected Spend Reduction: {formatCurrency(comparison.annualSavings)}/yr
+              Annual Spend Reduction: {formatCurrency(comparison.annualSavings)}/yr
             </span>
           </div>
 

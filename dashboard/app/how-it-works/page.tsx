@@ -22,67 +22,59 @@ export default function HowItWorksPage() {
   const steps = [
     {
       num: "01",
-      title: "Tagged Demo Provisioning",
+      title: "Tagged Resource Provisioning",
       tech: "Terraform CLI",
-      desc: "Deliberately wasteful resources (idle EC2s, orphan EBS gp3/io2 volumes, unassociated EIPs) are provisioned. Each carries an immutable tf_address tag.",
+      desc: "Wasteful resources (idle EC2s, orphan EBS volumes, unassociated EIPs) are provisioned. Each carries an immutable tf_address tag.",
       icon: Cloud,
-      color: "from-blue-500 to-indigo-600",
     },
     {
       num: "02",
       title: "Read-Only Cloud Scans",
-      tech: "Kubernetes CronJob + Boto3",
-      desc: "Isolated scanner container runs every 6 hours with read-only AWS IAM credentials. Gathers CloudWatch CPU statistics and EBS attachment states.",
+      tech: "Boto3 Daemon",
+      desc: "Scanner executes with read-only AWS IAM credentials. Gathers CloudWatch CPU statistics and EBS attachment states across all regions.",
       icon: Server,
-      color: "from-indigo-500 to-purple-600",
     },
     {
       num: "03",
       title: "State & Metric Storage",
-      tech: "Hosted PostgreSQL (Neon)",
-      desc: "Scans, findings, and JSONB metrics are stored in relational tables. The public dashboard accesses data via a restricted read-only user.",
+      tech: "PostgreSQL / Azure Data Studio",
+      desc: "Scans, findings, and JSON metrics are stored in relational tables for analysis and querying in Azure Data Studio.",
       icon: Database,
-      color: "from-purple-500 to-pink-600",
     },
     {
       num: "04",
       title: "AI Analysis & Risk Verdict",
-      tech: "Amazon Bedrock (Claude 3 Haiku)",
-      desc: "Sensitive AWS ARNs & accounts are sanitized. Bedrock acts purely as an advisor returning strict JSON with action, risk level, and reasoning.",
+      tech: "Amazon Bedrock / Gemini API",
+      desc: "Sensitive AWS ARNs are sanitized. The AI acts as an advisor returning structured JSON with action, risk level, and reasoning.",
       icon: Cpu,
-      color: "from-pink-500 to-rose-600",
     },
     {
       num: "05",
       title: "Deterministic Code Fixer",
-      tech: "Python + Regex / AST",
-      desc: "The LLM never generates code. Deterministic Python matches tf_address, comments out the block or adjusts instance_type, and verifies terraform validate.",
+      tech: "Deterministic Python AST",
+      desc: "The LLM never generates code. Deterministic Python matches tf_address, comments out the block, and runs terraform validate.",
       icon: Terminal,
-      color: "from-amber-500 to-orange-600",
     },
     {
       num: "06",
       title: "Automated Pull Request",
-      tech: "GitHub API (PyGithub)",
-      desc: "Creates an isolated branch and opens a PR with reasoning, risk level, plan diff, and rollback instructions. Skips if an open PR exists.",
+      tech: "GitHub API",
+      desc: "Creates an isolated branch and opens a PR with reasoning, risk level, plan diff, and rollback instructions.",
       icon: GitPullRequest,
-      color: "from-emerald-500 to-teal-600",
     },
     {
       num: "07",
       title: "CI/CD Plan & Apply",
-      tech: "GitHub Actions + OIDC",
-      desc: "PR comment shows automated terraform plan. Upon human approval and merge, a privileged role executes terraform apply and marks DB as merged.",
+      tech: "GitHub Actions",
+      desc: "PR comment shows automated terraform plan. Upon human approval and merge, terraform apply runs and updates the database.",
       icon: CheckCircle2,
-      color: "from-teal-500 to-cyan-600",
     },
     {
       num: "08",
-      title: "Liquid Glass Dashboard",
-      tech: "Next.js 14 App Router + Vercel",
-      desc: "Liquid glass UI queries read-only PostgreSQL. Demonstrates audited savings and features demo data fallback even after AWS infrastructure teardown.",
+      title: "Clean FinOps Dashboard",
+      tech: "Next.js 14 App Router",
+      desc: "Minimalist dashboard queries PostgreSQL / Azure DB. Demonstrates audited savings and features zero-cost demo fallback.",
       icon: Sparkles,
-      color: "from-cyan-500 to-blue-600",
     },
   ];
 
@@ -110,7 +102,7 @@ export default function HowItWorksPage() {
     {
       feature: "Security Permissions",
       traditional: "Scanner daemon holds full AWS admin write access",
-      costpilot: "Scanner/Agent hold read-only IAM; only CI/CD can write",
+      costpilot: "Scanner holds read-only IAM; only CI/CD can write",
     },
   ];
 
@@ -129,24 +121,24 @@ export default function HowItWorksPage() {
     },
     {
       q: "How does CostPilot maintain zero ongoing AWS cost for portfolio demonstration?",
-      a: "After completing the demo and capturing the scan findings in PostgreSQL, all AWS resources are destroyed via terraform destroy. The dashboard gracefully switches to cached database records and demo data fallback, allowing recruiters to review the live dashboard at zero AWS cost.",
+      a: "After completing the demo and capturing the scan findings in PostgreSQL, all AWS resources are destroyed via terraform destroy. The dashboard gracefully switches to cached database records and demo data fallback, allowing reviewers to explore the live dashboard at zero AWS cost.",
     },
   ];
 
   return (
-    <div className="space-y-10 animate-fade-in">
+    <div className="space-y-8 animate-fade-in">
       {/* Title */}
-      <div className="max-w-4xl space-y-3">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-mono font-medium bg-purple-500/20 text-purple-300 border border-purple-500/30">
-          <Layers className="w-3.5 h-3.5" />
+      <div className="max-w-4xl space-y-2">
+        <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-xs font-mono font-medium bg-zinc-900 text-zinc-300 border border-zinc-800">
+          <Layers className="w-3.5 h-3.5 text-zinc-400" />
           Technical Architecture & Senior Engineering Defense
         </div>
-        <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight">
+        <h1 className="text-2xl sm:text-4xl font-bold text-zinc-100 tracking-tight">
           How CostPilot Works
         </h1>
-        <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-          CostPilot was architected around a fundamental engineering rule:{" "}
-          <strong className="text-cyan-300">
+        <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+          CostPilot is architected around a strict principle:{" "}
+          <strong className="text-zinc-200">
             The LLM decides and explains; deterministic code makes the edits.
           </strong>{" "}
           This separates probabilistic reasoning from deterministic infrastructure operations.
@@ -158,30 +150,28 @@ export default function HowItWorksPage() {
         title="Autonomous 8-Step Remediation Lifecycle"
         subtitle="Data flow across cloud providers, container runtimes, and CI/CD pipelines"
       >
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
           {steps.map((step) => {
             const Icon = step.icon;
             return (
               <div
                 key={step.num}
-                className="p-5 rounded-2xl bg-white/[0.03] border border-white/10 hover:border-white/20 transition-all flex flex-col justify-between"
+                className="p-4 rounded-xl bg-zinc-900/50 border border-zinc-800 hover:border-zinc-700 transition-all flex flex-col justify-between"
               >
                 <div>
                   <div className="flex items-center justify-between mb-3">
-                    <span className="font-mono text-xs font-bold text-slate-400">
+                    <span className="font-mono text-[11px] font-semibold text-zinc-500">
                       STEP {step.num}
                     </span>
-                    <div
-                      className={`p-2.5 rounded-xl bg-gradient-to-br ${step.color} text-white shadow-lg`}
-                    >
-                      <Icon className="w-4 h-4" />
+                    <div className="p-2 rounded-lg bg-zinc-800 text-zinc-300 border border-zinc-700">
+                      <Icon className="w-4 h-4 text-zinc-300" />
                     </div>
                   </div>
-                  <h4 className="text-sm font-bold text-white mb-1">{step.title}</h4>
-                  <span className="inline-block text-[10px] font-mono text-cyan-400 bg-cyan-950/40 px-2 py-0.5 rounded border border-cyan-800/50 mb-2">
+                  <h4 className="text-xs sm:text-sm font-semibold text-zinc-100 mb-1">{step.title}</h4>
+                  <span className="inline-block text-[10px] font-mono text-zinc-400 bg-zinc-900 px-1.5 py-0.5 rounded border border-zinc-800 mb-2">
                     {step.tech}
                   </span>
-                  <p className="text-xs text-slate-300 leading-relaxed">{step.desc}</p>
+                  <p className="text-xs text-zinc-400 leading-relaxed">{step.desc}</p>
                 </div>
               </div>
             );
@@ -191,29 +181,31 @@ export default function HowItWorksPage() {
 
       {/* Comparison: CostPilot vs Traditional FinOps Scripts */}
       <GlassCard
-        title="Why CostPilot: Architectural Comparison"
+        title="Architectural Comparison: CostPilot vs Traditional Scripts"
         subtitle="How CostPilot eliminates the operational hazards of traditional FinOps tooling"
       >
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-white/10 text-slate-400 font-mono text-[11px] uppercase">
-                <th className="py-3 px-4">Evaluation Dimension</th>
-                <th className="py-3 px-4 text-rose-300">Traditional FinOps Scripts</th>
-                <th className="py-3 px-4 text-cyan-300">CostPilot Platform</th>
+              <tr className="border-b border-zinc-800 text-zinc-500 font-mono text-[11px] uppercase">
+                <th className="py-3 px-4 font-medium">Evaluation Dimension</th>
+                <th className="py-3 px-4 text-zinc-400 font-medium">Traditional Scripts</th>
+                <th className="py-3 px-4 text-emerald-400 font-medium">CostPilot Platform</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.04]">
+            <tbody className="divide-y divide-zinc-800/60">
               {comparison.map((item, idx) => (
-                <tr key={idx} className="hover:bg-white/[0.02] transition-colors">
-                  <td className="py-3.5 px-4 font-semibold text-white">
+                <tr key={idx} className="hover:bg-zinc-900/30 transition-colors">
+                  <td className="py-3.5 px-4 font-medium text-zinc-200">
                     {item.feature}
                   </td>
-                  <td className="py-3.5 px-4 text-rose-200/80 font-mono text-[11px] flex items-start gap-2">
-                    <X className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                    <span>{item.traditional}</span>
+                  <td className="py-3.5 px-4 text-zinc-400 font-mono text-[11px]">
+                    <div className="flex items-start gap-2">
+                      <X className="w-4 h-4 text-zinc-500 shrink-0 mt-0.5" />
+                      <span>{item.traditional}</span>
+                    </div>
                   </td>
-                  <td className="py-3.5 px-4 text-emerald-200 font-mono text-[11px]">
+                  <td className="py-3.5 px-4 text-zinc-200 font-mono text-[11px]">
                     <div className="flex items-start gap-2">
                       <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                       <span>{item.costpilot}</span>
@@ -226,20 +218,20 @@ export default function HowItWorksPage() {
         </div>
       </GlassCard>
 
-      {/* Recruiter & Senior Interview Talking Points */}
-      <div className="space-y-4">
-        <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
-          <Lock className="w-5 h-5 text-cyan-400" />
-          Senior Technical Interview Reference & Recruiter Defense
+      {/* Senior Interview Talking Points */}
+      <div className="space-y-3">
+        <h2 className="text-lg font-bold text-zinc-100 tracking-tight flex items-center gap-2">
+          <Lock className="w-4 h-4 text-zinc-400" />
+          Senior Technical Architecture & Recruiter Defense
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {interviewTalkingPoints.map((item, i) => (
-            <div key={i} className="glass p-5 border border-white/10 space-y-2.5 rounded-2xl">
-              <h3 className="text-xs sm:text-sm font-bold text-cyan-300 flex items-start gap-2">
-                <span className="font-mono text-purple-400">Q{i + 1}:</span>
+            <div key={i} className="glass p-4 border border-zinc-800 space-y-2 rounded-xl bg-zinc-900/40">
+              <h3 className="text-xs sm:text-sm font-semibold text-zinc-200 flex items-start gap-2">
+                <span className="font-mono text-zinc-500">Q{i + 1}:</span>
                 <span>{item.q}</span>
               </h3>
-              <p className="text-xs text-slate-300 leading-relaxed pl-6 border-l border-white/10">
+              <p className="text-xs text-zinc-400 leading-relaxed pl-5 border-l border-zinc-800">
                 {item.a}
               </p>
             </div>

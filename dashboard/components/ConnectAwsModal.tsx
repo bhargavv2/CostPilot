@@ -12,7 +12,6 @@ import {
   ShieldCheck,
   Server,
   ArrowRight,
-  ExternalLink,
   Sparkles,
 } from "lucide-react";
 import { useAuth } from "./AuthContext";
@@ -86,52 +85,52 @@ export default function ConnectAwsModal({ isOpen, onClose }: ConnectAwsModalProp
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-md animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-sm animate-fade-in">
       <div
-        className="relative w-full max-w-2xl max-h-[92vh] overflow-y-auto glass border border-white/20 bg-slate-950/95 rounded-3xl shadow-2xl p-6 sm:p-8 space-y-6"
+        className="relative w-full max-w-2xl max-h-[92vh] overflow-y-auto glass border border-zinc-800 bg-zinc-950 rounded-2xl shadow-2xl p-6 sm:p-8 space-y-6"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-white/10">
+        <div className="flex items-center justify-between pb-4 border-b border-zinc-800">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400">
+            <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-200">
               <Cloud className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-white tracking-tight">
+              <h3 className="text-lg font-bold text-zinc-100 tracking-tight">
                 Connect AWS Account & Database Plugin
               </h3>
-              <p className="text-xs text-slate-400">
-                Plug in your AWS account and Azure Data Studio database for autonomous AI optimization
+              <p className="text-xs text-zinc-400">
+                Configure your AWS account, AI engine, and Azure Data Studio persistence
               </p>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            className="p-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-slate-400 hover:text-white transition-colors"
+            className="p-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 transition-colors border border-zinc-800"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Step-by-Step Sections */}
-        <div className="space-y-5 text-xs">
+        <div className="space-y-4 text-xs">
           {/* Section 1: AWS Credentials */}
-          <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/10 space-y-3">
+          <div className="p-4 rounded-xl bg-zinc-900/50 border border-zinc-800/80 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="font-mono text-cyan-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
-                <Server className="w-4 h-4" />
+              <span className="font-mono text-zinc-200 font-semibold uppercase tracking-wider flex items-center gap-2 text-[11px]">
+                <Server className="w-3.5 h-3.5 text-zinc-400" />
                 1. AWS Account Credentials (Read-Only)
               </span>
-              <div className="flex items-center bg-white/[0.06] p-0.5 rounded-lg border border-white/10">
+              <div className="flex items-center bg-zinc-900 p-0.5 rounded-lg border border-zinc-800">
                 <button
                   type="button"
                   onClick={() => setAuthMethod("role")}
-                  className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-all ${
+                  className={`px-2.5 py-1 rounded text-[11px] font-medium transition-all ${
                     authMethod === "role"
-                      ? "bg-purple-600/40 text-white border border-purple-400/30"
-                      : "text-slate-400"
+                      ? "bg-zinc-800 text-zinc-100 shadow-sm"
+                      : "text-zinc-400 hover:text-zinc-200"
                   }`}
                 >
                   IAM Role (Recommended)
@@ -139,10 +138,10 @@ export default function ConnectAwsModal({ isOpen, onClose }: ConnectAwsModalProp
                 <button
                   type="button"
                   onClick={() => setAuthMethod("keys")}
-                  className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-all ${
+                  className={`px-2.5 py-1 rounded text-[11px] font-medium transition-all ${
                     authMethod === "keys"
-                      ? "bg-purple-600/40 text-white border border-purple-400/30"
-                      : "text-slate-400"
+                      ? "bg-zinc-800 text-zinc-100 shadow-sm"
+                      : "text-zinc-400 hover:text-zinc-200"
                   }`}
                 >
                   Access Keys
@@ -152,7 +151,7 @@ export default function ConnectAwsModal({ isOpen, onClose }: ConnectAwsModalProp
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-slate-400 font-mono text-[11px] block mb-1">
+                <label className="text-zinc-400 font-mono text-[11px] block mb-1">
                   AWS Account ID
                 </label>
                 <input
@@ -165,8 +164,8 @@ export default function ConnectAwsModal({ isOpen, onClose }: ConnectAwsModalProp
               </div>
 
               <div>
-                <label className="text-slate-400 font-mono text-[11px] block mb-1">
-                  Account Friendly Name
+                <label className="text-zinc-400 font-mono text-[11px] block mb-1">
+                  Account Name
                 </label>
                 <input
                   type="text"
@@ -180,7 +179,7 @@ export default function ConnectAwsModal({ isOpen, onClose }: ConnectAwsModalProp
 
             {authMethod === "role" ? (
               <div>
-                <label className="text-slate-400 font-mono text-[11px] block mb-1">
+                <label className="text-zinc-400 font-mono text-[11px] block mb-1">
                   Cross-Account IAM Role ARN
                 </label>
                 <input
@@ -190,14 +189,14 @@ export default function ConnectAwsModal({ isOpen, onClose }: ConnectAwsModalProp
                   placeholder="arn:aws:iam::123456789012:role/CostPilotScanner"
                   className="w-full px-3 py-2 rounded-xl glass-input text-xs font-mono"
                 />
-                <span className="text-[10px] text-slate-500 font-mono mt-1 block">
+                <span className="text-[10px] text-zinc-500 font-mono mt-1 block">
                   Permissions required: ec2:Describe*, cloudwatch:GetMetricStatistics (Strict read-only)
                 </span>
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-slate-400 font-mono text-[11px] block mb-1">
+                  <label className="text-zinc-400 font-mono text-[11px] block mb-1">
                     Access Key ID
                   </label>
                   <input
@@ -209,7 +208,7 @@ export default function ConnectAwsModal({ isOpen, onClose }: ConnectAwsModalProp
                   />
                 </div>
                 <div>
-                  <label className="text-slate-400 font-mono text-[11px] block mb-1">
+                  <label className="text-zinc-400 font-mono text-[11px] block mb-1">
                     Secret Access Key
                   </label>
                   <input
@@ -224,13 +223,13 @@ export default function ConnectAwsModal({ isOpen, onClose }: ConnectAwsModalProp
             )}
 
             <div>
-              <label className="text-slate-400 font-mono text-[11px] block mb-1">
+              <label className="text-zinc-400 font-mono text-[11px] block mb-1">
                 Primary AWS Region
               </label>
               <select
                 value={region}
                 onChange={(e) => setRegion(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl glass-input text-xs font-mono bg-slate-900"
+                className="w-full px-3 py-2 rounded-xl glass-input text-xs font-mono bg-zinc-900 border border-zinc-800 text-zinc-200"
               >
                 <option value="us-east-1">us-east-1 (N. Virginia)</option>
                 <option value="us-west-2">us-west-2 (Oregon)</option>
@@ -241,9 +240,9 @@ export default function ConnectAwsModal({ isOpen, onClose }: ConnectAwsModalProp
           </div>
 
           {/* Section 2: AI Reasoning Engine */}
-          <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/10 space-y-3">
-            <span className="font-mono text-purple-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
-              <Cpu className="w-4 h-4" />
+          <div className="p-4 rounded-xl bg-zinc-900/50 border border-zinc-800/80 space-y-3">
+            <span className="font-mono text-zinc-200 font-semibold uppercase tracking-wider flex items-center gap-2 text-[11px]">
+              <Cpu className="w-3.5 h-3.5 text-zinc-400" />
               2. AI Reasoning Engine (Bedrock or Gemini)
             </span>
 
@@ -251,17 +250,17 @@ export default function ConnectAwsModal({ isOpen, onClose }: ConnectAwsModalProp
               <button
                 type="button"
                 onClick={() => setAiEngine("bedrock")}
-                className={`p-3.5 rounded-2xl border text-left transition-all ${
+                className={`p-3.5 rounded-xl border text-left transition-all ${
                   aiEngine === "bedrock"
-                    ? "bg-purple-950/40 border-purple-500/60 shadow-lg shadow-purple-500/20"
-                    : "bg-white/[0.03] border-white/10 hover:border-white/20"
+                    ? "bg-zinc-800/90 border-zinc-700 text-white shadow-sm"
+                    : "bg-zinc-900/40 border-zinc-800 text-zinc-400 hover:border-zinc-700"
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-white text-xs">Amazon Bedrock</span>
-                  {aiEngine === "bedrock" && <CheckCircle2 className="w-4 h-4 text-cyan-400" />}
+                  <span className="font-semibold text-zinc-200 text-xs">Amazon Bedrock</span>
+                  {aiEngine === "bedrock" && <CheckCircle2 className="w-4 h-4 text-emerald-400" />}
                 </div>
-                <p className="text-[11px] text-slate-400 mt-1">
+                <p className="text-[11px] text-zinc-400 mt-1">
                   Claude 3.5 Sonnet & Haiku • Direct AWS native inference
                 </p>
               </button>
@@ -269,17 +268,17 @@ export default function ConnectAwsModal({ isOpen, onClose }: ConnectAwsModalProp
               <button
                 type="button"
                 onClick={() => setAiEngine("gemini")}
-                className={`p-3.5 rounded-2xl border text-left transition-all ${
+                className={`p-3.5 rounded-xl border text-left transition-all ${
                   aiEngine === "gemini"
-                    ? "bg-purple-950/40 border-purple-500/60 shadow-lg shadow-purple-500/20"
-                    : "bg-white/[0.03] border-white/10 hover:border-white/20"
+                    ? "bg-zinc-800/90 border-zinc-700 text-white shadow-sm"
+                    : "bg-zinc-900/40 border-zinc-800 text-zinc-400 hover:border-zinc-700"
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-white text-xs">Google Gemini API</span>
-                  {aiEngine === "gemini" && <CheckCircle2 className="w-4 h-4 text-cyan-400" />}
+                  <span className="font-semibold text-zinc-200 text-xs">Google Gemini API</span>
+                  {aiEngine === "gemini" && <CheckCircle2 className="w-4 h-4 text-emerald-400" />}
                 </div>
-                <p className="text-[11px] text-slate-400 mt-1">
+                <p className="text-[11px] text-zinc-400 mt-1">
                   Gemini 1.5 Pro / Flash • Deep context infrastructure analysis
                 </p>
               </button>
@@ -287,21 +286,21 @@ export default function ConnectAwsModal({ isOpen, onClose }: ConnectAwsModalProp
           </div>
 
           {/* Section 3: Azure Data Studio Database */}
-          <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/10 space-y-3">
+          <div className="p-4 rounded-xl bg-zinc-900/50 border border-zinc-800/80 space-y-3">
             <div className="flex items-center justify-between">
-              <span className="font-mono text-emerald-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
-                <Database className="w-4 h-4" />
+              <span className="font-mono text-zinc-200 font-semibold uppercase tracking-wider flex items-center gap-2 text-[11px]">
+                <Database className="w-3.5 h-3.5 text-zinc-400" />
                 3. Azure Data Studio Database Connection
               </span>
               {dbStatus === "success" && (
-                <span className="glass-pill text-[10px] bg-emerald-500/20 text-emerald-300 border-emerald-500/30 flex items-center gap-1">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                   <CheckCircle2 className="w-3 h-3" /> Connected
                 </span>
               )}
             </div>
 
             <div>
-              <label className="text-slate-400 font-mono text-[11px] block mb-1">
+              <label className="text-zinc-400 font-mono text-[11px] block mb-1">
                 Database Connection String (Azure Database for PostgreSQL / Azure SQL)
               </label>
               <div className="flex items-center gap-2">
@@ -316,28 +315,28 @@ export default function ConnectAwsModal({ isOpen, onClose }: ConnectAwsModalProp
                   type="button"
                   onClick={handleTestAzureConnection}
                   disabled={isTestingDb}
-                  className="px-3.5 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 border border-white/10 font-semibold text-xs shrink-0 flex items-center gap-1.5"
+                  className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 font-medium text-xs shrink-0 flex items-center gap-1.5 transition-colors"
                 >
                   {isTestingDb ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-400" />
                   ) : (
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
                   )}
                   <span>Test Handshake</span>
                 </button>
               </div>
-              <p className="text-[10px] text-slate-400 font-mono mt-1">
+              <p className="text-[10px] text-zinc-500 font-mono mt-1">
                 CostPilot automatically stores findings, recommendations, and audit logs here for querying in Azure Data Studio.
               </p>
             </div>
           </div>
         </div>
 
-        {/* Live Saving Progress Animation */}
+        {/* Live Saving Progress Notice */}
         {isSaving && (
-          <div className="p-4 rounded-2xl bg-purple-950/40 border border-purple-500/30 text-xs space-y-2 animate-fade-in font-mono">
-            <div className="flex items-center gap-2 text-cyan-300 font-bold">
-              <Loader2 className="w-4 h-4 animate-spin" />
+          <div className="p-3.5 rounded-xl bg-zinc-900 border border-zinc-800 text-xs space-y-1.5 animate-fade-in font-mono">
+            <div className="flex items-center gap-2 text-zinc-200">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-400" />
               <span>
                 {saveStep === 1
                   ? "Verifying AWS STS assume-role handshake..."
@@ -350,24 +349,23 @@ export default function ConnectAwsModal({ isOpen, onClose }: ConnectAwsModalProp
         )}
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-between pt-2 border-t border-white/10">
-          <span className="text-[11px] text-slate-400 font-mono">
+        <div className="flex items-center justify-between pt-2 border-t border-zinc-800">
+          <span className="text-[11px] text-zinc-500 font-mono">
             {awsConnection ? "Connected: " + awsConnection.accountId : "Status: Disconnected"}
           </span>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <button
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs text-slate-400 hover:text-white transition-colors"
+              className="px-4 py-2 rounded-xl text-xs text-zinc-400 hover:text-zinc-200 transition-colors"
             >
               Cancel
             </button>
             <button
               onClick={handleConnect}
               disabled={isSaving}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-cyan-500 hover:from-purple-500 hover:to-cyan-400 shadow-xl shadow-purple-600/30 transition-all active:scale-95 disabled:opacity-50"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold text-zinc-900 bg-zinc-100 hover:bg-white transition-all shadow-sm active:scale-[0.99] disabled:opacity-50"
             >
-              <Sparkles className="w-3.5 h-3.5" />
               <span>Connect & Run Cloud Scan</span>
             </button>
           </div>

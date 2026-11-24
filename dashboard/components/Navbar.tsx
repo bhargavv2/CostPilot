@@ -12,7 +12,6 @@ import {
   Menu,
   X,
   ExternalLink,
-  Play,
   Sparkles,
   Cloud,
   Zap,
@@ -45,26 +44,24 @@ export default function Navbar() {
     <>
       <header className="sticky top-0 z-40 w-full px-4 sm:px-8 py-3">
         <div className="mx-auto max-w-7xl">
-          <nav className="glass px-5 py-3 flex items-center justify-between border border-white/10 shadow-2xl backdrop-blur-xl">
-            {/* Brand Logo */}
-            <Link href="/" className="flex items-center gap-3 group shrink-0">
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-purple-600 via-indigo-500 to-cyan-400 p-[1px] shadow-lg shadow-indigo-500/20 group-hover:scale-105 transition-transform">
-                <div className="w-full h-full bg-[#07090e] rounded-2xl flex items-center justify-center backdrop-blur-sm">
-                  <Compass className="w-5 h-5 text-cyan-300" />
-                </div>
+          <nav className="glass px-5 py-2.5 flex items-center justify-between border border-white/[0.08] shadow-sm">
+            {/* Brand Logo - Clean Monochrome */}
+            <Link href="/" className="flex items-center gap-2.5 group shrink-0">
+              <div className="w-8 h-8 rounded-xl bg-zinc-800 border border-zinc-700 flex items-center justify-center">
+                <Compass className="w-4 h-4 text-zinc-100" />
               </div>
               <div>
-                <span className="text-lg font-black tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-white via-slate-200 to-cyan-300">
+                <span className="text-base font-bold tracking-tight text-zinc-100">
                   CostPilot
                 </span>
-                <span className="block text-[10px] uppercase font-mono tracking-wider text-purple-300/80 -mt-1 font-semibold">
-                  AWS Autonomous FinOps
+                <span className="block text-[10px] uppercase font-mono tracking-wider text-zinc-400 -mt-0.5">
+                  AWS FinOps
                 </span>
               </div>
             </Link>
 
             {/* Desktop Navigation Links */}
-            <div className="hidden xl:flex items-center gap-1 bg-white/[0.04] p-1.5 rounded-full border border-white/[0.08]">
+            <div className="hidden xl:flex items-center gap-1 bg-zinc-900/60 p-1 rounded-xl border border-zinc-800">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = pathname === item.href;
@@ -72,17 +69,13 @@ export default function Navbar() {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all ${
+                    className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                       isActive
-                        ? "bg-gradient-to-r from-purple-500/30 to-cyan-500/30 text-white shadow-inner border border-white/20 shadow-purple-500/20"
-                        : "text-slate-300 hover:text-white hover:bg-white/[0.06]"
+                        ? "bg-zinc-800 text-zinc-100 border border-zinc-700"
+                        : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50"
                     }`}
                   >
-                    <Icon
-                      className={`w-3.5 h-3.5 ${
-                        isActive ? "text-cyan-300" : "text-slate-400"
-                      }`}
-                    />
+                    <Icon className="w-3.5 h-3.5" />
                     {item.label}
                   </Link>
                 );
@@ -94,10 +87,10 @@ export default function Navbar() {
               {/* Connect AWS / Plugin Button */}
               <button
                 onClick={() => setConnectAwsOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-200 bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 transition-colors"
-                title="Manage AWS Account & Azure Database Connection"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-300 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 transition-colors"
+                title="Manage AWS Account & Database Connection"
               >
-                <Cloud className="w-3.5 h-3.5 text-cyan-400" />
+                <Cloud className="w-3.5 h-3.5 text-zinc-400" />
                 <span>
                   {awsConnection
                     ? `AWS: ${awsConnection.accountId.slice(0, 4)}...`
@@ -108,9 +101,9 @@ export default function Navbar() {
               {/* Simulate Scan Button */}
               <button
                 onClick={() => setSimulatorOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-cyan-500 hover:from-purple-500 hover:to-cyan-400 transition-all shadow-md shadow-purple-600/20 active:scale-95"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-900 bg-zinc-100 hover:bg-white transition-colors"
               >
-                <Sparkles className="w-3.5 h-3.5 text-cyan-200" />
+                <Sparkles className="w-3.5 h-3.5" />
                 <span>Simulate Scan</span>
               </button>
 
@@ -119,23 +112,20 @@ export default function Navbar() {
                 <div className="relative">
                   <button
                     onClick={() => setUserDropdownOpen(!userDropdownOpen)}
-                    className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs font-semibold text-slate-200 transition-all"
+                    className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 text-xs font-medium text-zinc-200 transition-colors"
                   >
-                    <div className="w-6 h-6 rounded-lg bg-gradient-to-tr from-purple-500 to-cyan-400 flex items-center justify-center text-[10px] font-black text-white">
+                    <div className="w-5 h-5 rounded-md bg-zinc-800 border border-zinc-700 flex items-center justify-center text-[10px] font-bold text-zinc-200">
                       {user.name.charAt(0).toUpperCase()}
                     </div>
                     <span className="max-w-[80px] truncate">{user.name.split(" ")[0]}</span>
-                    <ChevronDown className="w-3 h-3 text-slate-400" />
+                    <ChevronDown className="w-3 h-3 text-zinc-500" />
                   </button>
 
                   {userDropdownOpen && (
-                    <div className="absolute right-0 mt-2 w-56 glass p-2 rounded-2xl border border-white/15 bg-slate-950/95 shadow-2xl space-y-1 text-xs">
-                      <div className="p-2 border-b border-white/10">
-                        <p className="font-bold text-white truncate">{user.name}</p>
-                        <p className="text-[11px] font-mono text-slate-400 truncate">{user.email}</p>
-                        <span className="glass-pill text-[9px] uppercase font-mono text-cyan-300 mt-1 inline-block">
-                          Role: {user.role.replace("_", " ")}
-                        </span>
+                    <div className="absolute right-0 mt-2 w-52 glass p-1.5 rounded-xl border border-zinc-800 bg-zinc-950 shadow-xl space-y-1 text-xs">
+                      <div className="p-2 border-b border-zinc-800">
+                        <p className="font-semibold text-zinc-100 truncate">{user.name}</p>
+                        <p className="text-[11px] font-mono text-zinc-400 truncate">{user.email}</p>
                       </div>
 
                       <button
@@ -143,9 +133,9 @@ export default function Navbar() {
                           setUserDropdownOpen(false);
                           setConnectAwsOpen(true);
                         }}
-                        className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-slate-300 hover:bg-white/[0.06] hover:text-white transition-colors text-left"
+                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-zinc-300 hover:bg-zinc-900 transition-colors text-left"
                       >
-                        <Cloud className="w-3.5 h-3.5 text-cyan-400" />
+                        <Cloud className="w-3.5 h-3.5 text-zinc-400" />
                         <span>AWS & Azure Settings</span>
                       </button>
 
@@ -154,9 +144,9 @@ export default function Navbar() {
                           setUserDropdownOpen(false);
                           logout();
                         }}
-                        className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-rose-300 hover:bg-rose-500/10 transition-colors text-left"
+                        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900 transition-colors text-left"
                       >
-                        <LogOut className="w-3.5 h-3.5 text-rose-400" />
+                        <LogOut className="w-3.5 h-3.5 text-zinc-400" />
                         <span>Sign Out</span>
                       </button>
                     </div>
@@ -165,7 +155,7 @@ export default function Navbar() {
               ) : (
                 <Link
                   href="/login"
-                  className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-cyan-300 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 transition-all"
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold text-zinc-300 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 transition-colors"
                 >
                   Sign In
                 </Link>
@@ -175,7 +165,7 @@ export default function Navbar() {
             {/* Mobile Menu Button */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="xl:hidden p-2 text-slate-400 hover:text-white"
+              className="xl:hidden p-2 text-zinc-400 hover:text-white"
               aria-label="Toggle menu"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -184,16 +174,16 @@ export default function Navbar() {
 
           {/* Mobile Dropdown Menu */}
           {mobileMenuOpen && (
-            <div className="xl:hidden mt-2 glass p-4 space-y-2 border border-white/10">
-              <div className="grid grid-cols-2 gap-2 mb-3">
+            <div className="xl:hidden mt-2 glass p-3 space-y-2 border border-zinc-800">
+              <div className="grid grid-cols-2 gap-2 mb-2">
                 <button
                   onClick={() => {
                     setMobileMenuOpen(false);
                     setConnectAwsOpen(true);
                   }}
-                  className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold text-slate-200 bg-white/[0.08]"
+                  className="flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-zinc-200 bg-zinc-900 border border-zinc-800"
                 >
-                  <Cloud className="w-4 h-4 text-cyan-400" />
+                  <Cloud className="w-4 h-4 text-zinc-400" />
                   <span>Plugin AWS</span>
                 </button>
                 <button
@@ -201,7 +191,7 @@ export default function Navbar() {
                     setMobileMenuOpen(false);
                     setSimulatorOpen(true);
                   }}
-                  className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-cyan-500"
+                  className="flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-zinc-900 bg-zinc-100"
                 >
                   <Sparkles className="w-4 h-4" />
                   <span>Scan</span>
@@ -216,26 +206,26 @@ export default function Navbar() {
                     key={item.href}
                     href={item.href}
                     onClick={() => setMobileMenuOpen(false)}
-                    className={`flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-semibold ${
+                    className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium ${
                       isActive
-                        ? "bg-purple-600/30 text-white border border-purple-500/30"
-                        : "text-slate-300 hover:bg-white/[0.06]"
+                        ? "bg-zinc-800 text-zinc-100"
+                        : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900"
                     }`}
                   >
-                    <Icon className="w-4 h-4 text-cyan-300" />
+                    <Icon className="w-4 h-4" />
                     {item.label}
                   </Link>
                 );
               })}
 
-              <div className="pt-2 border-t border-white/10">
+              <div className="pt-2 border-t border-zinc-800">
                 {user ? (
                   <button
                     onClick={() => {
                       logout();
                       setMobileMenuOpen(false);
                     }}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs text-rose-300 bg-rose-500/10"
+                    className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs text-zinc-400 hover:text-zinc-200 bg-zinc-900"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Sign Out ({user.name})</span>
@@ -244,9 +234,9 @@ export default function Navbar() {
                   <Link
                     href="/login"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-bold text-cyan-300 bg-cyan-500/10"
+                    className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-zinc-200 bg-zinc-900 border border-zinc-800"
                   >
-                    <span>Sign In to Account</span>
+                    <span>Sign In</span>
                   </Link>
                 )}
               </div>
