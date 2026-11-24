@@ -6,6 +6,8 @@ import { User, AwsAccountConnection } from "@/lib/types";
 interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
+  awsConnection: AwsAccountConnection | null;
+  isSandboxMode: boolean;
   login: (email: string, password?: string) => Promise<boolean>;
   signup: (email: string, password?: string, name?: string) => Promise<boolean>;
   loginWithSocial: (
@@ -13,31 +15,20 @@ interface AuthContextType {
     profile?: { name: string; email: string; avatarUrl?: string }
   ) => Promise<boolean>;
   logout: () => void;
-  awsConnection: AwsAccountConnection | null;
   saveAwsConnection: (conn: AwsAccountConnection) => void;
   disconnectAws: () => void;
+  loadSandboxData: () => void;
 }
 
-const DEFAULT_USER: User = {
-  id: "usr-001",
-  email: "bhargav@costpilot.io",
-  name: "Bhargav Sai",
-  role: "finops_lead",
-  provider: "email",
-  awsConnected: true,
-  connectedAccountId: "128949014901",
-  azureDbConnected: true,
-};
-
-const DEFAULT_AWS_CONN: AwsAccountConnection = {
+const SANDBOX_AWS_CONN: AwsAccountConnection = {
   accountId: "128949014901",
-  accountName: "Production-FinOps-Hub",
+  accountName: "Production-FinOps-Sandbox",
   roleArn: "arn:aws:iam::128949014901:role/CostPilotReadOnlyScanner",
   region: "us-east-1",
   aiEngine: "bedrock",
   azureDbUrl: "postgresql://costpilot:***@costpilot-azure.postgres.database.azure.com:5432/costpilot",
-  connectedAt: "2024-11-20T06:00:00Z",
-  lastScanAt: "2024-11-24T06:00:00Z",
+  connectedAt: new Date().toISOString(),
+  lastScanAt: new Date().toISOString(),
   status: "connected",
 };
 
@@ -46,31 +37,37 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [awsConnection, setAwsConnection] = useState<AwsAccountConnection | null>(null);
+  const [isSandboxMode, setIsSandboxMode] = useState<boolean>(false);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    // Read from localStorage without auto-populating fake data
     const savedUser = localStorage.getItem("costpilot_user");
     const savedAws = localStorage.getItem("costpilot_aws");
+    const savedSandbox = localStorage.getItem("costpilot_sandbox");
 
     if (savedUser) {
       try {
         setUser(JSON.parse(savedUser));
       } catch (e) {
-        setUser(DEFAULT_USER);
+        setUser(null);
       }
     } else {
-      // Default to demo user for seamless instant evaluation
-      setUser(DEFAULT_USER);
+      setUser(null); // Fresh visitor starts unauthenticated
     }
 
     if (savedAws) {
       try {
         setAwsConnection(JSON.parse(savedAws));
       } catch (e) {
-        setAwsConnection(DEFAULT_AWS_CONN);
+        setAwsConnection(null);
       }
     } else {
-      setAwsConnection(DEFAULT_AWS_CONN);
+      setAwsConnection(null); // Fresh user starts without connected AWS account
+    }
+
+    if (savedSandbox === "true") {
+      setIsSandboxMode(true);
     }
 
     setMounted(true);
@@ -84,8 +81,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       role: "finops_lead",
       provider: "email",
       awsConnected: !!awsConnection,
-      connectedAccountId: awsConnection?.accountId || "128949014901",
-      azureDbConnected: true,
+      connectedAccountId: awsConnection?.accountId,
+      azureDbConnected: !!awsConnection?.azureDbUrl,
     };
     setUser(newUser);
     localStorage.setItem("costpilot_user", JSON.stringify(newUser));
@@ -122,9 +119,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       role: "finops_lead",
       provider,
       avatarUrl: profile?.avatarUrl,
-      awsConnected: true,
-      connectedAccountId: awsConnection?.accountId || "128949014901",
-      azureDbConnected: true,
+      awsConnected: !!awsConnection,
+      connectedAccountId: awsConnection?.accountId,
+      azureDbConnected: !!awsConnection?.azureDbUrl,
     };
     setUser(newUser);
     localStorage.setItem("costpilot_user", JSON.stringify(newUser));
@@ -133,12 +130,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = () => {
     setUser(null);
+    setAwsConnection(null);
+    setIsSandboxMode(false);
     localStorage.removeItem("costpilot_user");
+    localStorage.removeItem("costpilot_aws");
+    localStorage.removeItem("costpilot_sandbox");
   };
 
   const saveAwsConnection = (conn: AwsAccountConnection) => {
     setAwsConnection(conn);
+    setIsSandboxMode(false);
     localStorage.setItem("costpilot_aws", JSON.stringify(conn));
+    localStorage.removeItem("costpilot_sandbox");
     if (user) {
       const updatedUser = {
         ...user,
@@ -153,9 +156,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const disconnectAws = () => {
     setAwsConnection(null);
+    setIsSandboxMode(false);
     localStorage.removeItem("costpilot_aws");
+    localStorage.removeItem("costpilot_sandbox");
     if (user) {
-      const updatedUser = { ...user, awsConnected: false, connectedAccountId: undefined };
+      const updatedUser = {
+        ...user,
+        awsConnected: false,
+        connectedAccountId: undefined,
+        azureDbConnected: false,
+      };
+      setUser(updatedUser);
+      localStorage.setItem("costpilot_user", JSON.stringify(updatedUser));
+    }
+  };
+
+  const loadSandboxData = () => {
+    setAwsConnection(SANDBOX_AWS_CONN);
+    setIsSandboxMode(true);
+    localStorage.setItem("costpilot_aws", JSON.stringify(SANDBOX_AWS_CONN));
+    localStorage.setItem("costpilot_sandbox", "true");
+    if (user) {
+      const updatedUser = {
+        ...user,
+        awsConnected: true,
+        connectedAccountId: SANDBOX_AWS_CONN.accountId,
+        azureDbConnected: true,
+      };
       setUser(updatedUser);
       localStorage.setItem("costpilot_user", JSON.stringify(updatedUser));
     }
@@ -166,13 +193,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         isAuthenticated: !!user,
+        awsConnection,
+        isSandboxMode,
         login,
         signup,
         loginWithSocial,
         logout,
-        awsConnection,
         saveAwsConnection,
         disconnectAws,
+        loadSandboxData,
       }}
     >
       {mounted ? children : <div className="min-h-screen bg-[#07090e]" />}

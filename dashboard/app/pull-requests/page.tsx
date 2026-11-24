@@ -19,16 +19,28 @@ import GlassCard from "@/components/GlassCard";
 import RiskBadge from "@/components/RiskBadge";
 import ActionBadge from "@/components/ActionBadge";
 import DiffViewer from "@/components/DiffViewer";
+import GuestLandingGate from "@/components/GuestLandingGate";
+import EmptyStateOnboarding from "@/components/EmptyStateOnboarding";
+import { useAuth } from "@/components/AuthContext";
 import { DEMO_PRS } from "@/lib/demo-data";
 import { PRSummary } from "@/lib/types";
 import { formatCurrency, formatDate, maskResourceId } from "@/lib/utils";
 
 export default function PullRequestsPage() {
+  const { user, awsConnection } = useAuth();
   const [prs, setPrs] = useState<PRSummary[]>(DEMO_PRS);
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [expandedPR, setExpandedPR] = useState<number | null>(101);
   const [mergingPR, setMergingPR] = useState<number | null>(null);
+
+  if (!user) {
+    return <GuestLandingGate />;
+  }
+
+  if (!awsConnection) {
+    return <EmptyStateOnboarding />;
+  }
 
   const filteredPRs = prs.filter((pr) => {
     const matchesStatus =

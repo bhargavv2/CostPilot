@@ -15,13 +15,25 @@ import {
   GitCommit,
 } from "lucide-react";
 import GlassCard from "@/components/GlassCard";
+import GuestLandingGate from "@/components/GuestLandingGate";
+import EmptyStateOnboarding from "@/components/EmptyStateOnboarding";
+import { useAuth } from "@/components/AuthContext";
 import { DEMO_AUDIT_LOGS } from "@/lib/demo-data";
 import { formatDateTime, maskResourceId } from "@/lib/utils";
 
 export default function AuditLogPage() {
+  const { user, awsConnection } = useAuth();
   const [selectedLog, setSelectedLog] = useState<string | null>("aud-025");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedSeverity, setSelectedSeverity] = useState<string>("ALL");
+
+  if (!user) {
+    return <GuestLandingGate />;
+  }
+
+  if (!awsConnection) {
+    return <EmptyStateOnboarding />;
+  }
 
   const filteredLogs = DEMO_AUDIT_LOGS.filter((log) => {
     const matchesSeverity =

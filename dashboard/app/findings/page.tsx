@@ -22,16 +22,28 @@ import GlassCard from "@/components/GlassCard";
 import DataTable from "@/components/DataTable";
 import RiskBadge from "@/components/RiskBadge";
 import FindingModal from "@/components/FindingModal";
+import GuestLandingGate from "@/components/GuestLandingGate";
+import EmptyStateOnboarding from "@/components/EmptyStateOnboarding";
+import { useAuth } from "@/components/AuthContext";
 import { DEMO_FINDINGS } from "@/lib/demo-data";
 import { Finding, Column } from "@/lib/types";
 import { formatCurrency, formatDate, maskResourceId } from "@/lib/utils";
 
 export default function FindingsPage() {
+  const { user, awsConnection } = useAuth();
   const [filterType, setFilterType] = useState<string>("ALL");
   const [filterTeam, setFilterTeam] = useState<string>("ALL");
   const [filterStatus, setFilterStatus] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedFinding, setSelectedFinding] = useState<Finding | null>(null);
+
+  if (!user) {
+    return <GuestLandingGate />;
+  }
+
+  if (!awsConnection) {
+    return <EmptyStateOnboarding />;
+  }
 
   const teams = [
     "ALL",

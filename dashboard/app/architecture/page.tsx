@@ -21,6 +21,9 @@ import {
 } from "lucide-react";
 import GlassCard from "@/components/GlassCard";
 import DiffViewer from "@/components/DiffViewer";
+import GuestLandingGate from "@/components/GuestLandingGate";
+import EmptyStateOnboarding from "@/components/EmptyStateOnboarding";
+import { useAuth } from "@/components/AuthContext";
 import {
   DEMO_ARCHITECTURE_COMPARISON,
   DEMO_TRUSTED_ADVISOR_CHECKS,
@@ -28,9 +31,18 @@ import {
 import { formatCurrency } from "@/lib/utils";
 
 export default function ArchitecturePage() {
+  const { user, awsConnection } = useAuth();
   const [activePillar, setActivePillar] = useState<string>("ALL");
   const comparison = DEMO_ARCHITECTURE_COMPARISON;
   const checks = DEMO_TRUSTED_ADVISOR_CHECKS;
+
+  if (!user) {
+    return <GuestLandingGate />;
+  }
+
+  if (!awsConnection) {
+    return <EmptyStateOnboarding />;
+  }
 
   const filteredChecks = checks.filter((c) => {
     if (activePillar === "ALL") return true;
