@@ -192,6 +192,8 @@ export interface User {
   email: string;
   name: string;
   role: "admin" | "finops_lead" | "developer";
+  provider?: "email" | "google" | "github";
+  avatarUrl?: string;
   awsConnected: boolean;
   connectedAccountId?: string;
   azureDbConnected?: boolean;

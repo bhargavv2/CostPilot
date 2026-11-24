@@ -6,8 +6,12 @@ import { User, AwsAccountConnection } from "@/lib/types";
 interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
-  login: (email: string, password: string) => Promise<boolean>;
-  signup: (email: string, password: string, name: string) => Promise<boolean>;
+  login: (email: string, password?: string) => Promise<boolean>;
+  signup: (email: string, password?: string, name?: string) => Promise<boolean>;
+  loginWithSocial: (
+    provider: "google" | "github",
+    profile?: { name: string; email: string; avatarUrl?: string }
+  ) => Promise<boolean>;
   logout: () => void;
   awsConnection: AwsAccountConnection | null;
   saveAwsConnection: (conn: AwsAccountConnection) => void;
@@ -19,6 +23,7 @@ const DEFAULT_USER: User = {
   email: "bhargav@costpilot.io",
   name: "Bhargav Sai",
   role: "finops_lead",
+  provider: "email",
   awsConnected: true,
   connectedAccountId: "128949014901",
   azureDbConnected: true,
@@ -44,7 +49,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    // Check localStorage
     const savedUser = localStorage.getItem("costpilot_user");
     const savedAws = localStorage.getItem("costpilot_aws");
 
@@ -78,6 +82,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       email,
       name: email.split("@")[0].replace(".", " "),
       role: "finops_lead",
+      provider: "email",
       awsConnected: !!awsConnection,
       connectedAccountId: awsConnection?.accountId || "128949014901",
       azureDbConnected: true,
@@ -87,14 +92,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return true;
   };
 
-  const signup = async (email: string, _pass: string, name: string): Promise<boolean> => {
+  const signup = async (email: string, _pass?: string, name?: string): Promise<boolean> => {
     const newUser: User = {
       id: `usr-${Date.now().toString().slice(-4)}`,
       email,
       name: name || email.split("@")[0],
       role: "admin",
+      provider: "email",
       awsConnected: false,
       azureDbConnected: false,
+    };
+    setUser(newUser);
+    localStorage.setItem("costpilot_user", JSON.stringify(newUser));
+    return true;
+  };
+
+  const loginWithSocial = async (
+    provider: "google" | "github",
+    profile?: { name: string; email: string; avatarUrl?: string }
+  ): Promise<boolean> => {
+    const defaultEmail =
+      provider === "google" ? "bhargav.sai.cloud@gmail.com" : "bhargavv2@github.com";
+    const defaultName = provider === "google" ? "Bhargav Sai" : "bhargavv2";
+
+    const newUser: User = {
+      id: `usr-${provider}-${Date.now().toString().slice(-4)}`,
+      email: profile?.email || defaultEmail,
+      name: profile?.name || defaultName,
+      role: "finops_lead",
+      provider,
+      avatarUrl: profile?.avatarUrl,
+      awsConnected: true,
+      connectedAccountId: awsConnection?.accountId || "128949014901",
+      azureDbConnected: true,
     };
     setUser(newUser);
     localStorage.setItem("costpilot_user", JSON.stringify(newUser));
@@ -138,6 +168,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated: !!user,
         login,
         signup,
+        loginWithSocial,
         logout,
         awsConnection,
         saveAwsConnection,
