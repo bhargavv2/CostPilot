@@ -19,10 +19,9 @@ import {
   Activity,
   Code2,
 } from "lucide-react";
-import GlassCard from "@/components/GlassCard";
+import { GlassCard } from "@/components/Cards";
 import DiffViewer from "@/components/DiffViewer";
-import GuestLandingGate from "@/components/GuestLandingGate";
-import EmptyStateOnboarding from "@/components/EmptyStateOnboarding";
+import { GuestLandingGate, EmptyStateOnboarding } from "@/components/Onboarding";
 import { useAuth } from "@/components/AuthContext";
 import {
   DEMO_ARCHITECTURE_COMPARISON,

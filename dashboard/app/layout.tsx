@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Navbar from "@/components/Navbar";
-import DemoBanner from "@/components/DemoBanner";
+import { DemoBanner } from "@/components/Onboarding";
 import { AuthProvider } from "@/components/AuthContext";
 import "./globals.css";
 

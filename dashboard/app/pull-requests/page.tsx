@@ -15,12 +15,10 @@ import {
   Check,
   Loader2,
 } from "lucide-react";
-import GlassCard from "@/components/GlassCard";
-import RiskBadge from "@/components/RiskBadge";
-import ActionBadge from "@/components/ActionBadge";
+import { GlassCard } from "@/components/Cards";
+import { RiskBadge, ActionBadge } from "@/components/Badges";
 import DiffViewer from "@/components/DiffViewer";
-import GuestLandingGate from "@/components/GuestLandingGate";
-import EmptyStateOnboarding from "@/components/EmptyStateOnboarding";
+import { GuestLandingGate, EmptyStateOnboarding } from "@/components/Onboarding";
 import { useAuth } from "@/components/AuthContext";
 import { DEMO_PRS } from "@/lib/demo-data";
 import { PRSummary } from "@/lib/types";

@@ -1,20 +1,31 @@
 -- =============================================================================
--- CostPilot Database Schema
--- Stores scan results, findings, AI recommendations, and audit trail
+-- CostPilot Unified Database Schema (PostgreSQL / Neon / Azure Data Studio)
+-- Stores connected accounts, scan runs, findings, AI recommendations,
+-- Well-Architected reviews, and an append-only audit log.
 -- =============================================================================
 
--- Enable UUID generation
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
--- =============================================================================
--- scans: Tracks each scanner execution run
--- One row per scanner invocation (ec2_idle, ebs_unattached, eip_unused).
--- =============================================================================
-CREATE TABLE scans (
+-- 1. Connected AWS Accounts & Integration Config ------------------------------
+CREATE TABLE IF NOT EXISTS accounts (
+    id                 UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
+    account_id         VARCHAR(32)  NOT NULL UNIQUE,
+    account_name       VARCHAR(128) NOT NULL,
+    role_arn           VARCHAR(256),
+    primary_region     VARCHAR(32)  NOT NULL DEFAULT 'us-east-1',
+    ai_engine          VARCHAR(32)  NOT NULL DEFAULT 'bedrock',
+    azure_db_connected BOOLEAN      DEFAULT TRUE,
+    created_at         TIMESTAMPTZ  DEFAULT NOW(),
+    updated_at         TIMESTAMPTZ  DEFAULT NOW()
+);
+
+-- 2. Scans: Tracks each scanner invocation ------------------------------------
+CREATE TABLE IF NOT EXISTS scans (
     id                UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
+    account_id        VARCHAR(32)  REFERENCES accounts(account_id) ON DELETE SET NULL,
     started_at        TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     completed_at      TIMESTAMPTZ,
-    scanner_type      VARCHAR(50)  NOT NULL,  -- ec2_idle, ebs_unattached, eip_unused
+    scanner_type      VARCHAR(50)  NOT NULL,
     resources_scanned INT          DEFAULT 0,
     findings_count    INT          DEFAULT 0,
     status            VARCHAR(20)  DEFAULT 'running'
@@ -23,22 +34,16 @@ CREATE TABLE scans (
     created_at        TIMESTAMPTZ  DEFAULT NOW()
 );
 
-COMMENT ON TABLE  scans IS 'Each row represents a single scanner run against AWS resources.';
-COMMENT ON COLUMN scans.scanner_type IS 'Which scanner ran: ec2_idle, ebs_unattached, or eip_unused.';
-COMMENT ON COLUMN scans.status IS 'Lifecycle state: running → completed | failed.';
-
--- =============================================================================
--- findings: Individual wasteful-resource discoveries
--- Links back to the scan that found it and carries raw metrics as JSONB.
--- =============================================================================
-CREATE TABLE findings (
+-- 3. Findings: Individual wasteful-resource discoveries -----------------------
+CREATE TABLE IF NOT EXISTS findings (
     id                     UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
     scan_id                UUID          REFERENCES scans(id) ON DELETE CASCADE,
+    account_id             VARCHAR(32),
     resource_id            VARCHAR(255)  NOT NULL,
     resource_type          VARCHAR(50)   NOT NULL,
     resource_name          VARCHAR(255),
     region                 VARCHAR(50)   NOT NULL,
-    issue                  VARCHAR(255)  NOT NULL,
+    issue                  TEXT          NOT NULL,
     metrics                JSONB         NOT NULL DEFAULT '{}',
     tf_address             VARCHAR(255),
     estimated_monthly_cost DECIMAL(10,2) DEFAULT 0,
@@ -49,17 +54,8 @@ CREATE TABLE findings (
     updated_at             TIMESTAMPTZ   DEFAULT NOW()
 );
 
-COMMENT ON TABLE  findings IS 'Each row is a single wasteful resource found by a scan.';
-COMMENT ON COLUMN findings.metrics IS 'Scanner-specific metrics (avg_cpu, volume_type, etc.) stored as JSON.';
-COMMENT ON COLUMN findings.tf_address IS 'Terraform resource address extracted from the tf_address tag.';
-COMMENT ON COLUMN findings.is_protected IS 'TRUE if the resource carries a protected=true tag and should not be modified.';
-COMMENT ON COLUMN findings.estimated_monthly_cost IS 'Estimated monthly AWS spend for this resource in USD.';
-
--- =============================================================================
--- recommendations: AI-generated actions for each finding
--- Produced by Bedrock analysis. Tracks the resulting GitHub PR lifecycle.
--- =============================================================================
-CREATE TABLE recommendations (
+-- 4. Recommendations: AI decisions (Bedrock / Gemini) & GitHub PR tracking ----
+CREATE TABLE IF NOT EXISTS recommendations (
     id                UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
     finding_id        UUID          REFERENCES findings(id) ON DELETE CASCADE,
     action            VARCHAR(20)   NOT NULL
@@ -73,48 +69,52 @@ CREATE TABLE recommendations (
     pr_status         VARCHAR(20)   DEFAULT 'pending'
                       CHECK (pr_status IN ('pending', 'open', 'merged', 'closed', 'failed')),
     model_id          VARCHAR(100),
+    diff_hcl          TEXT,
+    plan_output       TEXT,
     created_at        TIMESTAMPTZ   DEFAULT NOW(),
     updated_at        TIMESTAMPTZ   DEFAULT NOW()
 );
 
-COMMENT ON TABLE  recommendations IS 'AI-generated recommendation for each finding, with optional PR tracking.';
-COMMENT ON COLUMN recommendations.action IS 'Recommended action: delete the resource, resize it, or ignore.';
-COMMENT ON COLUMN recommendations.risk_level IS 'Risk assessment: low (safe to act), medium (review first), high (needs approval).';
-COMMENT ON COLUMN recommendations.model_id IS 'Bedrock model ID that generated this recommendation.';
-COMMENT ON COLUMN recommendations.pr_status IS 'GitHub PR lifecycle: pending → open → merged | closed | failed.';
+-- 5. AWS Well-Architected & Trusted Advisor Reviews ---------------------------
+CREATE TABLE IF NOT EXISTS well_architected_reviews (
+    id                          UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
+    account_id                  VARCHAR(32),
+    existing_budget_monthly     NUMERIC(10,2) NOT NULL,
+    target_budget_monthly       NUMERIC(10,2) NOT NULL,
+    monthly_savings             NUMERIC(10,2) NOT NULL,
+    annual_savings              NUMERIC(10,2) NOT NULL,
+    budget_reduction_percentage NUMERIC(5,2)  NOT NULL,
+    efficiency_gain             VARCHAR(128)  NOT NULL,
+    score_before                INTEGER       NOT NULL,
+    score_after                 INTEGER       NOT NULL,
+    architecture_components     JSONB         NOT NULL,
+    target_terraform_hcl        TEXT          NOT NULL,
+    reviewed_at                 TIMESTAMPTZ   DEFAULT NOW()
+);
 
--- =============================================================================
--- audit_log: Immutable log of every AI decision and system action
--- Used for compliance, debugging, and observability.
--- =============================================================================
-CREATE TABLE audit_log (
+-- 6. Audit Log: Immutable ledger of decisions & guardrails --------------------
+CREATE TABLE IF NOT EXISTS audit_log (
     id                UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
-    event_type        VARCHAR(50)  NOT NULL,
+    event_type        VARCHAR(64)  NOT NULL,
+    severity          VARCHAR(16)  NOT NULL DEFAULT 'info',
+    actor             VARCHAR(64),
     resource_id       VARCHAR(255),
     finding_id        UUID         REFERENCES findings(id) ON DELETE SET NULL,
     recommendation_id UUID         REFERENCES recommendations(id) ON DELETE SET NULL,
+    summary           TEXT,
     details           JSONB        NOT NULL DEFAULT '{}',
     created_at        TIMESTAMPTZ  DEFAULT NOW()
 );
 
-COMMENT ON TABLE  audit_log IS 'Append-only log of every significant system event and AI decision.';
-COMMENT ON COLUMN audit_log.event_type IS 'Event category: scan_started, finding_created, recommendation_generated, pr_opened, etc.';
-COMMENT ON COLUMN audit_log.details IS 'Structured payload with event-specific information.';
+-- Indexes for analytical queries ----------------------------------------------
+CREATE INDEX IF NOT EXISTS idx_findings_status            ON findings(status);
+CREATE INDEX IF NOT EXISTS idx_findings_scan_id           ON findings(scan_id);
+CREATE INDEX IF NOT EXISTS idx_recommendations_finding_id ON recommendations(finding_id);
+CREATE INDEX IF NOT EXISTS idx_recommendations_pr_status  ON recommendations(pr_status);
+CREATE INDEX IF NOT EXISTS idx_audit_log_event_type       ON audit_log(event_type);
+CREATE INDEX IF NOT EXISTS idx_audit_log_created_at       ON audit_log(created_at);
 
--- =============================================================================
--- Indexes for common query patterns
--- =============================================================================
-CREATE INDEX idx_findings_status              ON findings(status);
-CREATE INDEX idx_findings_scan_id             ON findings(scan_id);
-CREATE INDEX idx_recommendations_finding_id   ON recommendations(finding_id);
-CREATE INDEX idx_recommendations_pr_status    ON recommendations(pr_status);
-CREATE INDEX idx_audit_log_event_type         ON audit_log(event_type);
-CREATE INDEX idx_audit_log_created_at         ON audit_log(created_at);
-
--- =============================================================================
--- Read-only user for the dashboard / reporting layer
--- The dashboard should NEVER write to the database.
--- =============================================================================
+-- Read-only role for dashboard & Azure Data Studio reporting ------------------
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'costpilot_dashboard') THEN
@@ -127,6 +127,5 @@ GRANT CONNECT ON DATABASE costpilot TO costpilot_dashboard;
 GRANT USAGE   ON SCHEMA public      TO costpilot_dashboard;
 GRANT SELECT  ON ALL TABLES IN SCHEMA public TO costpilot_dashboard;
 
--- Ensure future tables are also readable by the dashboard user
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
     GRANT SELECT ON TABLES TO costpilot_dashboard;

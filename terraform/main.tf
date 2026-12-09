@@ -1,13 +1,73 @@
 # -----------------------------------------------------------------------------
-# CostPilot — Deliberately Wasteful Demo Resources
+# CostPilot — Terraform Infrastructure Configuration
 # -----------------------------------------------------------------------------
-# Every resource here is intentionally wasteful so that the CostPilot scanner
-# can detect and recommend cost-saving actions.  Each resource carries a
-# "Purpose" tag explaining WHY it exists and a "tf_address" tag matching its
-# Terraform resource address for correlation during scans.
+# Unified HCL configuration combining Terraform/AWS provider pins, backend
+# state configuration, input variables, deliberately wasteful demo resources
+# (carrying the `tf_address` tag contract), and resource outputs.
 # -----------------------------------------------------------------------------
 
-# ---- Locals ----------------------------------------------------------------
+terraform {
+  required_version = ">= 1.5"
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.31"
+    }
+  }
+
+  backend "local" {
+    path = "terraform.tfstate"
+  }
+
+  # For remote S3 state in shared environments, replace local backend above with:
+  # backend "s3" {
+  #   bucket         = "my-costpilot-tfstate"
+  #   key            = "costpilot/terraform.tfstate"
+  #   region         = "us-east-1"
+  #   encrypt        = true
+  #   dynamodb_table = "terraform-locks"
+  # }
+}
+
+provider "aws" {
+  region = var.aws_region
+
+  default_tags {
+    tags = {
+      Project   = var.project_name
+      ManagedBy = "terraform"
+    }
+  }
+}
+
+# ---- Variables -------------------------------------------------------------
+
+variable "aws_region" {
+  description = "AWS region where all demo resources are provisioned."
+  type        = string
+  default     = "us-east-1"
+}
+
+variable "environment" {
+  description = "Deployment environment label (e.g. dev, staging, prod)."
+  type        = string
+  default     = "dev"
+}
+
+variable "project_name" {
+  description = "Project name used in resource naming and tags."
+  type        = string
+  default     = "costpilot"
+}
+
+variable "common_tags" {
+  description = "Additional tags to merge into every resource. Overrides defaults."
+  type        = map(string)
+  default     = {}
+}
+
+# ---- Locals & Data Sources -------------------------------------------------
 
 locals {
   common_tags = merge(
@@ -20,9 +80,6 @@ locals {
   )
 }
 
-# ---- Data Sources ----------------------------------------------------------
-
-# Look up the latest Amazon Linux 2 AMI so we never hardcode AMI IDs.
 data "aws_ami" "amazon_linux_2" {
   most_recent = true
   owners      = ["amazon"]
@@ -44,8 +101,6 @@ data "aws_ami" "amazon_linux_2" {
 }
 
 # ---- Idle EC2 Instances ----------------------------------------------------
-# WASTEFUL: These instances run 24/7 but serve no traffic.  CostPilot should
-# flag them as idle and recommend stopping or terminating them.
 
 resource "aws_instance" "idle_1" {
   ami           = data.aws_ami.amazon_linux_2.id
@@ -69,13 +124,11 @@ resource "aws_instance" "idle_2" {
   })
 }
 
-# ---- Unattached EBS Volumes -----------------------------------------------
-# WASTEFUL: These gp3 volumes are provisioned but never attached to any
-# instance.  CostPilot should flag them as unattached and recommend deletion.
+# ---- Unattached EBS Volumes ------------------------------------------------
 
 resource "aws_ebs_volume" "unattached_1" {
   availability_zone = "${var.aws_region}a"
-  size              = 10 # GB — small but still costs money sitting unattached
+  size              = 10
   type              = "gp3"
 
   tags = merge(local.common_tags, {
@@ -87,7 +140,7 @@ resource "aws_ebs_volume" "unattached_1" {
 
 resource "aws_ebs_volume" "unattached_2" {
   availability_zone = "${var.aws_region}a"
-  size              = 20 # GB
+  size              = 20
   type              = "gp3"
 
   tags = merge(local.common_tags, {
@@ -99,7 +152,7 @@ resource "aws_ebs_volume" "unattached_2" {
 
 resource "aws_ebs_volume" "unattached_3" {
   availability_zone = "${var.aws_region}a"
-  size              = 50 # GB — largest unattached volume for scanner to find
+  size              = 50
   type              = "gp3"
 
   tags = merge(local.common_tags, {
@@ -109,9 +162,7 @@ resource "aws_ebs_volume" "unattached_3" {
   })
 }
 
-# ---- Unassociated Elastic IPs ---------------------------------------------
-# WASTEFUL: Elastic IPs that are allocated but never associated with a running
-# instance incur hourly charges.  CostPilot should flag and recommend release.
+# ---- Unassociated Elastic IPs ----------------------------------------------
 
 resource "aws_eip" "unused_eip_1" {
   domain = "vpc"
@@ -133,10 +184,7 @@ resource "aws_eip" "unused_eip_2" {
   })
 }
 
-# ---- Protected EC2 Instance -----------------------------------------------
-# NOT wasteful — this instance is intentionally tagged as "protected" so that
-# CostPilot's scanner knows to skip it during cleanup recommendations.
-# lifecycle.prevent_destroy adds a Terraform-level safety net.
+# ---- Protected EC2 Instance (Guardrail Target) -----------------------------
 
 resource "aws_instance" "protected_instance" {
   ami           = data.aws_ami.amazon_linux_2.id
@@ -151,5 +199,27 @@ resource "aws_instance" "protected_instance" {
 
   lifecycle {
     prevent_destroy = true
+  }
+}
+
+# ---- Outputs ---------------------------------------------------------------
+
+output "resource_summary" {
+  description = "Map of all provisioned resource IDs for quick reference."
+  value = {
+    idle_instances = {
+      idle_1 = aws_instance.idle_1.id
+      idle_2 = aws_instance.idle_2.id
+    }
+    protected_instance = aws_instance.protected_instance.id
+    unattached_volumes = {
+      unattached_1 = aws_ebs_volume.unattached_1.id
+      unattached_2 = aws_ebs_volume.unattached_2.id
+      unattached_3 = aws_ebs_volume.unattached_3.id
+    }
+    unused_eips = {
+      unused_eip_1 = aws_eip.unused_eip_1.public_ip
+      unused_eip_2 = aws_eip.unused_eip_2.public_ip
+    }
   }
 }

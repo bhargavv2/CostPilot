@@ -21,8 +21,7 @@ import {
 } from "lucide-react";
 import { Finding } from "@/lib/types";
 import { formatCurrency, formatDate, maskResourceId } from "@/lib/utils";
-import RiskBadge from "./RiskBadge";
-import ActionBadge from "./ActionBadge";
+import { RiskBadge, ActionBadge } from "./Badges";
 import DiffViewer from "./DiffViewer";
 
 interface FindingModalProps {

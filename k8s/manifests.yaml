@@ -1,6 +1,80 @@
-# CostPilot Agent CronJob
-# Runs every 6 hours (offset 1 hour from scanner) to analyze findings via
-# Bedrock AI and open GitHub PRs with Terraform remediation.
+# CostPilot Kubernetes Manifests (Namespace, ConfigMap, Scanner & Agent CronJobs)
+# Apply with: kubectl apply -f k8s/manifests.yaml
+# Before applying, copy k8s/secrets.example.yaml -> k8s/secrets.yaml and populate values.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: costpilot
+  labels:
+    app.kubernetes.io/name: costpilot
+    app.kubernetes.io/part-of: costpilot
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: costpilot-config
+  namespace: costpilot
+  labels:
+    app.kubernetes.io/name: costpilot
+    app.kubernetes.io/part-of: costpilot
+data:
+  CPU_THRESHOLD: "5.0"
+  LOOKBACK_DAYS: "7"
+  MAX_PRS_PER_RUN: "5"
+  DRY_RUN: "false"
+  LOG_LEVEL: "INFO"
+  BEDROCK_MODEL_ID: "anthropic.claude-3-haiku-20240307-v1:0"
+  TERRAFORM_DIR: "/terraform"
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: costpilot-scanner
+  namespace: costpilot
+  labels:
+    app.kubernetes.io/name: costpilot
+    app.kubernetes.io/component: scanner
+    app.kubernetes.io/part-of: costpilot
+spec:
+  schedule: "0 */6 * * *"
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/name: costpilot
+        app.kubernetes.io/component: scanner
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: costpilot
+            app.kubernetes.io/component: scanner
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: scanner
+              image: costpilot-scanner:latest
+              imagePullPolicy: IfNotPresent
+              resources:
+                requests:
+                  memory: "128Mi"
+                  cpu: "100m"
+                limits:
+                  memory: "256Mi"
+                  cpu: "250m"
+              envFrom:
+                - configMapRef:
+                    name: costpilot-config
+                - secretRef:
+                    name: aws-credentials
+                - secretRef:
+                    name: database-credentials
+---
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -9,12 +83,11 @@ metadata:
   labels:
     app.kubernetes.io/name: costpilot
     app.kubernetes.io/component: agent
+    app.kubernetes.io/part-of: costpilot
 spec:
-  # Offset by 1 hour from the scanner (which runs at 0,6,12,18)
   schedule: "0 1,7,13,19 * * *"
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
-  # Forbid concurrent runs to prevent conflicting PRs
   concurrencyPolicy: Forbid
   jobTemplate:
     metadata:
@@ -23,7 +96,6 @@ spec:
         app.kubernetes.io/component: agent
     spec:
       backoffLimit: 2
-      # Hard timeout: 15 minutes (terraform operations can be slow)
       activeDeadlineSeconds: 900
       template:
         metadata:
@@ -32,7 +104,6 @@ spec:
             app.kubernetes.io/component: agent
         spec:
           restartPolicy: OnFailure
-          # Init container clones the repo so the agent has fresh Terraform files
           initContainers:
             - name: clone-repo
               image: alpine/git:latest
@@ -48,7 +119,6 @@ spec:
                 - /bin/sh
                 - -c
                 - |
-                  # Clone the repository into the shared volume
                   REPO_URL="https://${GITHUB_TOKEN}@github.com/${GITHUB_REPO}.git"
                   git clone --depth 1 --branch "${GITHUB_BASE_BRANCH}" "${REPO_URL}" /workspace
                   echo "Repository cloned successfully"
@@ -77,7 +147,6 @@ spec:
                   memory: "256Mi"
                   cpu: "250m"
                 limits:
-                  # Higher limits — agent runs terraform plan/apply
                   memory: "512Mi"
                   cpu: "500m"
               envFrom:
@@ -90,7 +159,6 @@ spec:
                 - secretRef:
                     name: github-credentials
               env:
-                # Additional env not in configmap/secrets
                 - name: GITHUB_BASE_BRANCH
                   value: "main"
               volumeMounts:

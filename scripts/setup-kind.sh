@@ -112,7 +112,7 @@ if [ ! -f "${PROJECT_DIR}/k8s/secrets.yaml" ]; then
     warn "Applying manifests without secrets (CronJobs will fail until secrets exist)."
 fi
 
-kubectl apply -k "${PROJECT_DIR}/k8s/"
+kubectl apply -f "${PROJECT_DIR}/k8s/manifests.yaml"
 success "All manifests applied"
 
 # ── Step 5: Print status ────────────────────────────────────

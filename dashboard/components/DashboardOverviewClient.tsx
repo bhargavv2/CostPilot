@@ -16,15 +16,11 @@ import {
   CheckCircle2,
   RefreshCw,
 } from "lucide-react";
-import StatCard from "@/components/StatCard";
-import GlassCard from "@/components/GlassCard";
-import SavingsChart from "@/components/SavingsChart";
-import SavingsByTypeChart from "@/components/SavingsByTypeChart";
-import SavingsByTeamChart from "@/components/SavingsByTeamChart";
+import { StatCard, GlassCard } from "@/components/Cards";
+import { SavingsChart, SavingsByTypeChart, SavingsByTeamChart } from "@/components/Charts";
 import DiffViewer from "@/components/DiffViewer";
-import OverviewFindingsTable from "@/components/OverviewFindingsTable";
-import GuestLandingGate from "@/components/GuestLandingGate";
-import EmptyStateOnboarding from "@/components/EmptyStateOnboarding";
+import { OverviewFindingsTable } from "@/components/Tables";
+import { GuestLandingGate, EmptyStateOnboarding } from "@/components/Onboarding";
 import { useAuth } from "./AuthContext";
 import {
   DashboardStats,

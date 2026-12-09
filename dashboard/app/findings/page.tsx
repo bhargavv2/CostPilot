@@ -18,12 +18,11 @@ import {
   CheckCircle2,
   DollarSign,
 } from "lucide-react";
-import GlassCard from "@/components/GlassCard";
-import DataTable from "@/components/DataTable";
-import RiskBadge from "@/components/RiskBadge";
+import { GlassCard } from "@/components/Cards";
+import { DataTable } from "@/components/Tables";
+import { RiskBadge } from "@/components/Badges";
 import FindingModal from "@/components/FindingModal";
-import GuestLandingGate from "@/components/GuestLandingGate";
-import EmptyStateOnboarding from "@/components/EmptyStateOnboarding";
+import { GuestLandingGate, EmptyStateOnboarding } from "@/components/Onboarding";
 import { useAuth } from "@/components/AuthContext";
 import { DEMO_FINDINGS } from "@/lib/demo-data";
 import { Finding, Column } from "@/lib/types";

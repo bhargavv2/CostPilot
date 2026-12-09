@@ -14,9 +14,8 @@ import {
   Lock,
   GitCommit,
 } from "lucide-react";
-import GlassCard from "@/components/GlassCard";
-import GuestLandingGate from "@/components/GuestLandingGate";
-import EmptyStateOnboarding from "@/components/EmptyStateOnboarding";
+import { GlassCard } from "@/components/Cards";
+import { GuestLandingGate, EmptyStateOnboarding } from "@/components/Onboarding";
 import { useAuth } from "@/components/AuthContext";
 import { DEMO_AUDIT_LOGS } from "@/lib/demo-data";
 import { formatDateTime, maskResourceId } from "@/lib/utils";

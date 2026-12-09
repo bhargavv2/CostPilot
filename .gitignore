@@ -35,12 +35,14 @@ htmlcov/
 .coverage
 .coverage.*
 
-# ── Node / Dashboard ────────────────────────────────────────
+# ── Node / Dashboard ─────────────────────────────────────────
 node_modules/
 .next/
 .vercel/
 .turbo/
 out/
+dashboard/next-env.d.ts
+*.tsbuildinfo
 
 # ── Docker ───────────────────────────────────────────────────
 .docker/
@@ -57,7 +59,7 @@ out/
 Thumbs.db
 Desktop.ini
 
-# ── Secrets & Credentials ───────────────────────────────────
+# ── Secrets & Credentials ────────────────────────────────────
 *.pem
 *.key
 secrets.yaml

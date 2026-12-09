@@ -16,7 +16,7 @@ import {
   X,
   Code2,
 } from "lucide-react";
-import GlassCard from "@/components/GlassCard";
+import { GlassCard } from "@/components/Cards";
 
 export default function HowItWorksPage() {
   const steps = [

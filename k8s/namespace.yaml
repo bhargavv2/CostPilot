@@ -1,9 +1,0 @@
-# CostPilot Namespace
-# Isolates all CostPilot resources in their own namespace
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: costpilot
-  labels:
-    app.kubernetes.io/name: costpilot
-    app.kubernetes.io/managed-by: kustomize
