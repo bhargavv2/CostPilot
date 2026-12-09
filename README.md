@@ -1,121 +1,161 @@
-<div align="center">
+# CostPilot — Autonomous AWS Cost Optimization & Well-Architected Cloud Redesign
 
-# CostPilot
-
-### Autonomous AWS Cost Optimization & Well-Architected Cloud Redesign Platform
-
-[![Terraform](https://img.shields.io/badge/Terraform-1.5+-623CE4.svg?logo=terraform&logoColor=white)](https://www.terraform.io/)
-[![Kubernetes](https://img.shields.io/badge/Kubernetes-CronJob-326CE5.svg?logo=kubernetes&logoColor=white)](https://kubernetes.io/)
-[![AI Engine](https://img.shields.io/badge/AI-Bedrock%20%7C%20Gemini-FF9900.svg?logo=amazonaws&logoColor=white)](https://aws.amazon.com/bedrock/)
-[![Next.js](https://img.shields.io/badge/Next.js-14%20App%20Router-black.svg?logo=next.js&logoColor=white)](https://nextjs.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-
-<p align="center">
-  <strong>CostPilot scans AWS accounts for wasted resources, stores findings in PostgreSQL / Azure Data Studio, uses Amazon Bedrock or Google Gemini to assess risk, and opens deterministic Terraform pull requests verified by GitHub Actions.</strong>
-</p>
-
-</div>
+> **Core Engineering Rule:** *"The LLM decides and explains; deterministic code makes the edits."*
 
 ---
 
-## Core Design Rule
+## 1. Full System Architecture
 
-> **"The LLM decides and explains; deterministic code makes the edits."**
+```
++---------------------------------------------------------------------------------------------------+
+|                                   1. TARGET AWS CLOUD ACCOUNT                                     |
+|  - Idle EC2 Instances (CPU < 5%)      - Unattached EBS Volumes (gp3/io2, state: available)        |
+|  - Unassociated Elastic IPs           - Protected Workloads (protected=true, prevent_destroy)     |
+|  Contract: Every resource carries a `tf_address` tag mapping runtime AWS IDs back to HCL blocks.  |
++---------------------------------------------------------------------------------------------------+
+                     |                                                         ^
+                     | Read-Only Boto3 API                                     | GitHub Actions Apply
+                     | (ec2:Describe*, cloudwatch:GetMetricStatistics)         | (OIDC / Merge Gate)
+                     v                                                         |
++----------------------------------------+                         +--------------------------------+
+|  2. SCANNER (Python + K8s CronJob)     |                         |  6. CI/CD & GITOPS PIPELINE    |
+|  - Schedule: 0 */6 * * * (256Mi limit) |                         |  - GitHub PR with HCL diff &   |
+|  - Detects EC2, EBS, EIP waste         |                         |    `terraform plan` preview    |
+|  - Masks AWS Account IDs in logs       |                         |  - Human review & merge gate   |
++----------------------------------------+                         |  - Syncs `merged` status to DB |
+                     |                                             +--------------------------------+
+                     | Writes scans & findings                                 ^
+                     v                                                         | Atomic PR Branch
++----------------------------------------+                         +--------------------------------+
+|  3. DATA LAYER (PostgreSQL / Azure DB) |                         |  5. DETERMINISTIC AGENT POD    |
+|  - Tables: accounts, scans, findings,  | ----------------------> |  - Puts strict JSON limits on  |
+|    recommendations, audit_log,         |  Reads open findings    |    AI verdicts                 |
+|    well_architected_reviews            |                         |  - Enforces Python Guardrails  |
+|  - Read-only `costpilot_dashboard` role|<----------------------- |  - Matches `tf_address` in HCL |
++----------------------------------------+  Writes verdicts & logs |  - Runs `fmt` + `validate`     |
+                     |                                             +--------------------------------+
+                     | Read-Only Queries                                       |            ^
+                     v                                           Sanitized     |            | Strict JSON
++----------------------------------------+                       Metrics       v            | Verdict
+|  4. NEXT.JS 14 DASHBOARD (Vercel)      |                         +--------------------------------+
+|  - Auth: Google, GitHub, Email & Gmail |                         |  AI REASONING ENGINE           |
+|    password reset API route            |                         |  - Amazon Bedrock (Claude 3)   |
+|  - AWS & Azure DB Plugin Onboarding    |                         |  - Google Gemini API           |
+|  - Well-Architected Redesign (-58.5%)  |                         |  - PII/ARN/IP Redaction Layer  |
++----------------------------------------+                         +--------------------------------+
+```
 
-CostPilot strictly separates probabilistic reasoning from deterministic infrastructure modifications:
-1. **AI Advisor (`bedrock_client.py`)**: Redacts sensitive account IDs/ARNs/IPs, evaluates CloudWatch utilization, and outputs validated JSON (`delete`, `resize`, or `ignore`).
-2. **Safety Guardrails (`guardrails.py`)**: Enforced purely in Python code — never in prompts. Blocks protected resources (`protected=true`), active workloads (`CPU > 10%`), high-risk edits, and forbidden types (`aws_iam*`, `aws_secretsmanager*`, `aws_s3_bucket*`, `aws_dynamodb_table*`, `aws_security_group*`).
-3. **Deterministic Fixer (`terraform_fixer.py`)**: Locates HCL blocks via the `tf_address` tag contract, applies safe edits, runs `terraform fmt` + `terraform validate` + `terraform plan`, and reverts immediately if validation fails.
-4. **GitOps CI/CD (`.github/workflows/terraform-cicd.yml`)**: Runs `terraform plan` on PRs, requires human merge approval for `terraform apply`, and syncs merged status to PostgreSQL.
+### End-to-End Flow Diagram
+
+```mermaid
+flowchart TD
+    User["FinOps User (Google / GitHub / Email Login)"] --> UI["Next.js 14 Dashboard (Vercel)"]
+    UI -->|"Plugin AWS IAM Role + Azure DB"| DB[("PostgreSQL / Azure Data Studio")]
+    AWS["AWS Cloud Resources (Tagged with tf_address)"] -->|"Read-Only Describe & CloudWatch (Every 6h)"| Scanner["Python Boto3 Scanner Pod"]
+    Scanner -->|"Store Scans & Findings"| DB
+    DB -->|"Fetch Open Findings"| Agent["Python Remediation Agent Pod"]
+    Agent -->|"1. Redact Account IDs, ARNs & IPs"| AI["Amazon Bedrock (Claude 3) / Google Gemini"]
+    AI -->|"2. JSON Verdict: delete | resize | ignore"| Guardrails["Deterministic Python Guardrails"]
+    Guardrails -->|"Blocked: protected=true / CPU > 10% / IAM"| Audit[("Immutable Audit Log")]
+    Guardrails -->|"Passed: Safe Resource"| Fixer["Deterministic HCL Fixer + terraform validate"]
+    Fixer -->|"Open Pull Request + Plan Diff"| PR["GitHub Pull Request"]
+    PR -->|"CI Runs terraform plan"| Plan["GitHub Actions Plan Comment"]
+    Plan -->|"Human Approves & Merges to main"| Apply["GitHub Actions terraform apply"]
+    Apply -->|"Terminates Waste in AWS & Syncs DB"| AWS
+```
+
+### Architectural Layers & Component Responsibilities
+
+| Layer | Directory / File | Technology | Architectural Responsibility |
+|---|---|---|---|
+| **Cloud Infrastructure** | [terraform/main.tf](terraform/main.tf) | Terraform >= 1.5, AWS | Provisions baseline cloud resources tagged with `tf_address` for exact HCL mapping and `protected=true` (`prevent_destroy = true`) for guardrail testing. |
+| **Scanner Runtime** | `scanner/` | Python 3.11, Boto3, psycopg2 | Read-only scanner collecting CloudWatch 14-day CPU metrics, EBS attachment states, and unassociated EIPs; masks account IDs before database persistence. |
+| **Database Layer** | [database/schema.sql](database/schema.sql) | PostgreSQL / Azure Data Studio | Relational schema (`accounts`, `scans`, `findings`, `recommendations`, `well_architected_reviews`, `audit_log`) with a read-only `costpilot_dashboard` role. |
+| **AI Decision Engine** | `agent/agent/bedrock_client.py` | Amazon Bedrock / Google Gemini | Strips 12-digit AWS account IDs, ARNs, and public IPs before inference; validates strict JSON verdicts (`action`, `risk_level`, `reasoning`) with safe circuit-breaker fallback (`ignore`). |
+| **Safety Guardrails** | `agent/agent/guardrails.py` | Deterministic Python | Blocks deletion if `is_protected=true`, `avg_cpu > 10%`, `risk_level == "high"`, duplicate open PR exists, or resource matches forbidden prefixes (`aws_iam`, `aws_secretsmanager`, `aws_s3_bucket`, `aws_dynamodb_table`, `aws_security_group`). |
+| **Deterministic Fixer** | `agent/agent/terraform_fixer.py` | Python Regex/AST, Terraform CLI | LLM never emits HCL code. Fixer locates the exact resource block matching `tf_address`, applies the edit, runs `terraform fmt` + `validate` + `plan`, and reverts on any syntax failure. |
+| **Orchestration** | [k8s/manifests.yaml](k8s/manifests.yaml) | Kubernetes CronJobs (`kind`) | Runs Scanner (`0 */6 * * *`, 256Mi limit) and Agent (`0 1,7,13,19 * * *`, 512Mi limit + git clone initContainer) under strict resource quotas. |
+| **CI/CD Pipeline** | [.github/workflows/terraform-cicd.yml](.github/workflows/terraform-cicd.yml) | GitHub Actions | Runs `terraform validate` & `plan` on PRs, enforces human review on `main` for `terraform apply`, and updates PR status (`merged`/`closed`) in PostgreSQL. |
+| **Web Dashboard** | `dashboard/` | Next.js 14 App Router, Vercel | Multi-tenant FinOps workspace with Google/GitHub/Email auth, Gmail password reset (`/api/auth/send-reset-email`), AWS + Azure DB plugin modal, PR diff inspector, and Well-Architected Redesign Studio (`/architecture`). |
+
+### Defense-in-Depth Security Boundaries
+
+1. **Zero AWS Write Permissions in Runtime Pods**: The Scanner and Agent assume read-only IAM permissions (`ec2:Describe*`, `cloudwatch:GetMetricStatistics`, `pricing:GetProducts`, `bedrock:InvokeModel`). Neither container can terminate EC2 instances or delete EBS volumes directly.
+2. **Hardcoded Allow-List**: Only `aws_instance`, `aws_ebs_volume`, and `aws_eip` blocks can ever be edited by code. Identity, secrets, state storage, and network perimeter resources are rejected unconditionally.
+3. **Human Merge Gate + Instant Rollback**: No automated change reaches AWS without human approval of the GitHub PR `terraform plan` comment. Any applied remediation rolls back with a single `git revert`.
+4. **Data Sanitization Before AI Inference**: `redact_value` masks AWS account numbers (`123456789012` ➔ `********9012`), ARNs, and public IPs prior to prompting Bedrock or Gemini.
 
 ---
 
-## Repository Structure (Clean & Compact)
+## 2. Repository Structure (Compact 72-File Layout)
 
 ```
 costpilot/
-├── terraform/                   # Clean HCL configuration & tfvars template
-│   ├── main.tf                  # Provider, backend, variables, resources & outputs
+├── README.md                          # System architecture, quick start & sync guide
+├── .env.example                       # Unified env template (AWS, Postgres/Azure, Gmail, Vercel)
+├── docker-compose.yml                 # Local Postgres + scanner + agent dev stack
+├── terraform/
+│   ├── main.tf                        # Unified provider, backend, variables, resources & outputs
 │   └── terraform.tfvars.example
-├── database/                    # PostgreSQL & Azure Data Studio DDL + seed
-│   ├── schema.sql               # Accounts, scans, findings, recommendations, audit_log
-│   └── seed.sql                 # Historical audit & savings dataset
-├── scanner/                     # Read-only AWS waste scanner (EC2, EBS, EIP)
-├── agent/                       # Bedrock/Gemini verdict parser, guardrails & HCL fixer
-├── k8s/                         # Multi-document CronJob manifests & secret template
-│   ├── manifests.yaml
+├── database/
+│   ├── schema.sql                     # Unified PostgreSQL & Azure Data Studio schema
+│   └── seed.sql                       # Historical FinOps audit & savings dataset
+├── scanner/                           # Read-only AWS waste scanner & 15 unit tests
+├── agent/                             # AI redaction, guardrails, HCL fixer, PR bot & 16 unit tests
+├── k8s/
+│   ├── manifests.yaml                 # Namespace, ConfigMap, Scanner & Agent CronJobs
 │   └── secrets.example.yaml
-├── .github/workflows/           # Unified plan, apply & DB sync GitHub Actions workflow
-│   └── terraform-cicd.yml
-├── dashboard/                   # Production-ready Next.js 14 dashboard (Vercel)
-│   ├── app/                     # App Router routes + Gmail reset API handler
-│   ├── components/              # Modular UI (Onboarding, Cards, Charts, Tables, Modals)
-│   └── lib/                     # DB pool, types, demo fallback & utilities
-├── scripts/                     # Cluster bootstrap & automatic GitHub sync script
-├── docker-compose.yml           # Local PostgreSQL, scanner, and agent stack
-├── .env.example                 # Environment variable template (AWS, DB, Gmail, Vercel)
-└── README.md
+├── .github/workflows/
+│   └── terraform-cicd.yml             # Plan on PR, apply on merge, sync DB status
+├── dashboard/
+│   ├── app/                           # App Router pages (/, /login, /reset-password, /architecture, /findings, /pull-requests, /audit-log, /how-it-works)
+│   ├── components/                    # AuthContext, Onboarding, Cards, Charts, Tables, Badges, Modals
+│   └── lib/                           # Postgres pool, types, utilities & fallback dataset
+└── scripts/
+    ├── setup-kind.sh                  # Local kind Kubernetes bootstrap
+    └── sync-github.sh                 # One-shot & continuous watch sync to GitHub
 ```
 
 ---
 
-## Dashboard Capabilities
+## 3. Quick Start
 
-- **Production Multi-Tenant Onboarding**: Visitors land on a guest welcome gate (no pre-populated dummy data). After signing in, users connect their own AWS account (`IAM Role` or `Access Keys`), select an AI engine (**Amazon Bedrock** or **Google Gemini API**), and verify their **Azure Data Studio** database connection before data populates (with an optional Sandbox exploration toggle).
-- **Direct Social & Email Authentication (`/login` & `/reset-password`)**: Supports **Continue with Google**, **Continue with GitHub**, Work Email Sign In / Sign Up, and a full **Forgot Password** flow that sends password reset links through Google Mail (`/api/auth/send-reset-email`).
-- **Well-Architected & Trusted Advisor Studio (`/architecture`)**: Compares legacy anti-patterns against a Graviton3 / Aurora Serverless v2 / CloudFront architecture (**-58.5% monthly budget reduction** with **+240% throughput**) plus copy-ready HCL.
-- **Remediation Pipeline (`/pull-requests` & `/audit-log`)**: Inspect CloudWatch telemetry, guardrail checks, HCL diffs, `terraform plan` output, and simulate GitOps merges.
-
----
-
-## Quick Start
-
-### 1. Configure Environment
+### Launch the Next.js Dashboard Locally
 ```bash
-cp .env.example .env
 cp .env.example dashboard/.env.local
-```
-
-### 2. Run the Next.js Dashboard Locally
-```bash
 cd dashboard
 npm install
 npm run dev
 # Open http://localhost:3000
 ```
 
-### 3. Run Python Tests & Verify Terraform
+### Run Python Unit Tests & Verify Terraform
 ```bash
 cd scanner && PYTHONPATH=. python3 -m unittest discover -s tests -p 'test_*.py'
 cd ../agent && PYTHONPATH=. python3 -m unittest discover -s tests -p 'test_*.py'
 cd ../terraform && terraform fmt -check
 ```
 
-### 4. Local Kubernetes (`kind`) & Teardown
+### Local Kubernetes (`kind`) & Clean Teardown ($0 Ongoing AWS Cost)
 ```bash
 ./scripts/setup-kind.sh
-# Tear down AWS demo resources cleanly anytime ($0 ongoing cost):
+# Destroy AWS demo resources anytime:
 cd terraform && terraform destroy -auto-approve
 ```
 
 ---
 
-## Automatic GitHub Sync
+## 4. Automatic GitHub Sync
 
-CostPilot is configured for frictionless GitHub updates:
-- **Automatic Push on Commit (`.git/hooks/post-commit`)**: Every commit on `main` pushes immediately to `origin/main`.
-- **One-Command / Live Watch Sync (`scripts/sync-github.sh`)**: Stage, commit, and push saved edits automatically:
-
-```bash
-# Watch for saved changes and auto-sync to GitHub every 15s:
-./scripts/sync-github.sh --watch
-
-# Or sync pending edits once immediately:
-./scripts/sync-github.sh
-```
+- **Auto-Push on Commit (`.git/hooks/post-commit`)**: Every commit made on `main` pushes automatically to `origin/main`.
+- **Live Watch Sync (`scripts/sync-github.sh`)**: Automatically stages, commits, and pushes saved edits every 15 seconds while coding:
+  ```bash
+  ./scripts/sync-github.sh --watch   # Continuous watch mode
+  ./scripts/sync-github.sh           # Sync pending edits once right now
+  ```
 
 ---
 
-## License
+## 5. License
 
 Licensed under the MIT License — see [LICENSE](LICENSE).
