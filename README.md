@@ -102,10 +102,15 @@ cd terraform && terraform destroy -auto-approve
 
 ## Automatic GitHub Sync
 
-This repository includes `scripts/sync-github.sh` and a macOS background LaunchAgent (`com.costpilot.autosync`) so saved project edits automatically stage, commit, and push to `origin main` without manual git commands.
+CostPilot is configured for frictionless GitHub updates:
+- **Automatic Push on Commit (`.git/hooks/post-commit`)**: Every commit on `main` pushes immediately to `origin/main`.
+- **One-Command / Live Watch Sync (`scripts/sync-github.sh`)**: Stage, commit, and push saved edits automatically:
 
 ```bash
-# Manual one-shot sync anytime:
+# Watch for saved changes and auto-sync to GitHub every 15s:
+./scripts/sync-github.sh --watch
+
+# Or sync pending edits once immediately:
 ./scripts/sync-github.sh
 ```
 
