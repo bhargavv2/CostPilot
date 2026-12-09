@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 660" width="1160" height="660" role="img" aria-label="CostPilot End-to-End FinOps and GitOps System Architecture">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#8b949e" />
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#3fb950" />
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8 5 L 0 8.5 z" fill="#58a6ff" />
+    </marker>
+  </defs>
+
+  <!-- Canvas Frame -->
+  <rect x="0" y="0" width="1160" height="660" rx="14" fill="#0d1117" stroke="#30363d" stroke-width="1.5" />
+
+  <!-- Header -->
+  <text x="36" y="42" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#f0f6fc">CostPilot — End-to-End FinOps &amp; GitOps Architecture</text>
+  <text x="36" y="62" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">Probabilistic AI evaluates cost and risk; deterministic Python enforces guardrails and modifies Terraform HCL.</text>
+  <line x1="36" y1="78" x2="1124" y2="78" stroke="#21262d" stroke-width="1" />
+
+  <!-- 1. TARGET AWS ACCOUNT -->
+  <rect x="36" y="96" width="1088" height="94" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1.2" />
+  <rect x="52" y="110" width="176" height="22" rx="5" fill="#21262d" stroke="#30363d" />
+  <text x="63" y="125" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600" fill="#c9d1d9">1. TARGET AWS ACCOUNT</text>
+  <text x="242" y="125" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">Every resource carries an immutable tf_address tag mapping cloud IDs back to HCL blocks</text>
+
+  <rect x="52" y="144" width="254" height="32" rx="6" fill="#0d1117" stroke="#30363d" />
+  <text x="66" y="164" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#c9d1d9">EC2 Idle Instances (&lt; 5% CPU)</text>
+
+  <rect x="318" y="144" width="254" height="32" rx="6" fill="#0d1117" stroke="#30363d" />
+  <text x="334" y="164" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#c9d1d9">Unattached EBS (gp3 / io2)</text>
+
+  <rect x="584" y="144" width="254" height="32" rx="6" fill="#0d1117" stroke="#30363d" />
+  <text x="598" y="164" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#c9d1d9">Unassociated Elastic IPs</text>
+
+  <rect x="850" y="144" width="258" height="32" rx="6" fill="#0d1117" stroke="#6e3630" />
+  <text x="862" y="164" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#f85149">Protected (protected = true)</text>
+
+  <!-- 2. K8S SCANNER POD -->
+  <rect x="36" y="246" width="308" height="126" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1.2" />
+  <rect x="52" y="260" width="172" height="22" rx="5" fill="#21262d" stroke="#30363d" />
+  <text x="63" y="275" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600" fill="#c9d1d9">2. K8S SCANNER POD</text>
+  <text x="52" y="302" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#f0f6fc">Python + Boto3 Scanner</text>
+  <text x="52" y="322" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• CronJob (0 */6 * * *) — 256Mi limit</text>
+  <text x="52" y="340" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Strict read-only AWS IAM role</text>
+  <text x="52" y="358" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• CloudWatch CPU &amp; volume state</text>
+
+  <!-- 3. POSTGRES / AZURE DB -->
+  <rect x="36" y="434" width="308" height="162" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1.2" />
+  <rect x="52" y="448" width="204" height="22" rx="5" fill="#21262d" stroke="#30363d" />
+  <text x="63" y="463" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600" fill="#c9d1d9">3. POSTGRES / AZURE DB</text>
+  <text x="52" y="490" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#f0f6fc">Relational State &amp; Audit Store</text>
+  <text x="52" y="510" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• scans, findings, recommendations</text>
+  <text x="52" y="528" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• accounts, well_architected_reviews</text>
+  <text x="52" y="546" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Immutable audit_log ledger</text>
+  <text x="52" y="564" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Read-only costpilot_dashboard role</text>
+
+  <!-- 5. DETERMINISTIC AGENT -->
+  <rect x="430" y="246" width="306" height="156" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1.2" />
+  <rect x="446" y="260" width="186" height="22" rx="5" fill="#21262d" stroke="#30363d" />
+  <text x="457" y="275" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600" fill="#c9d1d9">5. DETERMINISTIC AGENT</text>
+  <text x="446" y="302" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#f0f6fc">Guardrails &amp; HCL Fixer</text>
+  <text x="446" y="322" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Redacts Account IDs, ARNs &amp; IPs</text>
+  <text x="446" y="340" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Blocks protected &amp; active (&gt;10% CPU)</text>
+  <text x="446" y="358" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Edits HCL block matching tf_address</text>
+  <text x="446" y="376" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Validates with terraform fmt &amp; plan</text>
+
+  <!-- AI REASONING ENGINE -->
+  <rect x="430" y="464" width="306" height="132" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1.2" />
+  <rect x="446" y="478" width="176" height="22" rx="5" fill="#21262d" stroke="#30363d" />
+  <text x="457" y="493" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600" fill="#c9d1d9">AI REASONING ENGINE</text>
+  <text x="446" y="520" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#f0f6fc">Bedrock (Claude 3) / Gemini</text>
+  <text x="446" y="540" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Evaluates redacted CloudWatch data</text>
+  <text x="446" y="558" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Strict JSON: delete | resize | ignore</text>
+  <text x="446" y="576" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Zero HCL generation or AWS CLI access</text>
+
+  <!-- 6. GITOPS PR & CI/CD -->
+  <rect x="818" y="246" width="306" height="156" rx="10" fill="#161b22" stroke="#238636" stroke-width="1.4" />
+  <rect x="834" y="260" width="194" height="22" rx="5" fill="#13261b" stroke="#238636" />
+  <text x="845" y="275" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600" fill="#3fb950">6. GITOPS PR &amp; CI/CD</text>
+  <text x="834" y="302" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#f0f6fc">GitHub PR + Actions Apply</text>
+  <text x="834" y="322" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Opens atomic PR with HCL diff</text>
+  <text x="834" y="340" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Posts automated terraform plan check</text>
+  <text x="834" y="358" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Human merge gate before apply</text>
+  <text x="834" y="376" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Syncs merged status to PostgreSQL</text>
+
+  <!-- 4. NEXT.JS 14 DASHBOARD -->
+  <rect x="818" y="464" width="306" height="132" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1.2" />
+  <rect x="834" y="478" width="192" height="22" rx="5" fill="#21262d" stroke="#30363d" />
+  <text x="845" y="493" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600" fill="#c9d1d9">4. NEXT.JS 14 DASHBOARD</text>
+  <text x="834" y="520" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#f0f6fc">FinOps &amp; Redesign Portal</text>
+  <text x="834" y="540" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Google / GitHub / Email + Gmail reset</text>
+  <text x="834" y="558" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• AWS Plugin &amp; Azure DB onboarding</text>
+  <text x="834" y="576" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Well-Architected Studio (-58.5% budget)</text>
+
+  <!-- ====================================================================== -->
+  <!-- CONNECTORS & CLEAN NON-OVERLAPPING LABELS -->
+  <!-- ====================================================================== -->
+
+  <!-- AWS -> Scanner -->
+  <line x1="190" y1="190" x2="190" y2="238" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arrow)" />
+  <text x="200" y="219" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#8b949e">ec2:Describe*, CloudWatch</text>
+
+  <!-- Scanner -> DB -->
+  <line x1="190" y1="372" x2="190" y2="426" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arrow)" />
+  <text x="200" y="405" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#8b949e">Store findings</text>
+
+  <!-- DB -> Agent (clean stepped path in 86px gutter) -->
+  <path d="M 344 480 L 372 480 L 372 302 L 422 302" fill="none" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arrow)" />
+  <rect x="348" y="396" width="54" height="30" rx="4" fill="#0d1117" />
+  <text x="372" y="408" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#8b949e">Open</text>
+  <text x="372" y="421" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#8b949e">findings</text>
+
+  <!-- Agent -> DB (audit logs dashed) -->
+  <path d="M 430 356 L 410 356 L 410 532 L 352 532" fill="none" stroke="#8b949e" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#arrow)" />
+
+  <!-- Agent <-> AI Reasoning Engine -->
+  <line x1="542" y1="402" x2="542" y2="456" stroke="#58a6ff" stroke-width="1.5" marker-end="url(#arrow-blue)" />
+  <text x="532" y="437" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#58a6ff">Sanitized metrics</text>
+
+  <line x1="624" y1="464" x2="624" y2="410" stroke="#58a6ff" stroke-width="1.5" marker-end="url(#arrow-blue)" />
+  <text x="634" y="437" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#58a6ff">JSON verdict</text>
+
+  <!-- Agent -> GitOps PR -->
+  <line x1="736" y1="324" x2="810" y2="324" stroke="#3fb950" stroke-width="1.5" marker-end="url(#arrow-green)" />
+  <rect x="747" y="294" width="60" height="20" rx="4" fill="#0d1117" />
+  <text x="777" y="308" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600" fill="#3fb950">Open PR</text>
+
+  <!-- GitOps CI/CD -> AWS Apply -->
+  <line x1="971" y1="246" x2="971" y2="198" stroke="#3fb950" stroke-width="1.6" marker-end="url(#arrow-green)" />
+  <text x="959" y="220" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600" fill="#3fb950">Human Merge → terraform apply</text>
+
+  <!-- DB -> Next.js Dashboard -->
+  <path d="M 190 596 L 190 628 L 971 628 L 971 604" fill="none" stroke="#8b949e" stroke-width="1.4" marker-end="url(#arrow)" />
+  <rect x="448" y="616" width="264" height="22" rx="4" fill="#0d1117" />
+  <text x="580" y="631" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#8b949e">Read-only queries &amp; telemetry</text>
+</svg>

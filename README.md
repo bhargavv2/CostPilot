@@ -2,67 +2,9 @@
 
 > **Core Engineering Rule:** *"The LLM decides and explains; deterministic code makes the edits."*
 
----
+## 1. System Architecture
 
-## 1. Full System Architecture
-
-```
-+---------------------------------------------------------------------------------------------------+
-|                                   1. TARGET AWS CLOUD ACCOUNT                                     |
-|  - Idle EC2 Instances (CPU < 5%)      - Unattached EBS Volumes (gp3/io2, state: available)        |
-|  - Unassociated Elastic IPs           - Protected Workloads (protected=true, prevent_destroy)     |
-|  Contract: Every resource carries a `tf_address` tag mapping runtime AWS IDs back to HCL blocks.  |
-+---------------------------------------------------------------------------------------------------+
-                     |                                                         ^
-                     | Read-Only Boto3 API                                     | GitHub Actions Apply
-                     | (ec2:Describe*, cloudwatch:GetMetricStatistics)         | (OIDC / Merge Gate)
-                     v                                                         |
-+----------------------------------------+                         +--------------------------------+
-|  2. SCANNER (Python + K8s CronJob)     |                         |  6. CI/CD & GITOPS PIPELINE    |
-|  - Schedule: 0 */6 * * * (256Mi limit) |                         |  - GitHub PR with HCL diff &   |
-|  - Detects EC2, EBS, EIP waste         |                         |    `terraform plan` preview    |
-|  - Masks AWS Account IDs in logs       |                         |  - Human review & merge gate   |
-+----------------------------------------+                         |  - Syncs `merged` status to DB |
-                     |                                             +--------------------------------+
-                     | Writes scans & findings                                 ^
-                     v                                                         | Atomic PR Branch
-+----------------------------------------+                         +--------------------------------+
-|  3. DATA LAYER (PostgreSQL / Azure DB) |                         |  5. DETERMINISTIC AGENT POD    |
-|  - Tables: accounts, scans, findings,  | ----------------------> |  - Puts strict JSON limits on  |
-|    recommendations, audit_log,         |  Reads open findings    |    AI verdicts                 |
-|    well_architected_reviews            |                         |  - Enforces Python Guardrails  |
-|  - Read-only `costpilot_dashboard` role|<----------------------- |  - Matches `tf_address` in HCL |
-+----------------------------------------+  Writes verdicts & logs |  - Runs `fmt` + `validate`     |
-                     |                                             +--------------------------------+
-                     | Read-Only Queries                                       |            ^
-                     v                                           Sanitized     |            | Strict JSON
-+----------------------------------------+                       Metrics       v            | Verdict
-|  4. NEXT.JS 14 DASHBOARD (Vercel)      |                         +--------------------------------+
-|  - Auth: Google, GitHub, Email & Gmail |                         |  AI REASONING ENGINE           |
-|    password reset API route            |                         |  - Amazon Bedrock (Claude 3)   |
-|  - AWS & Azure DB Plugin Onboarding    |                         |  - Google Gemini API           |
-|  - Well-Architected Redesign (-58.5%)  |                         |  - PII/ARN/IP Redaction Layer  |
-+----------------------------------------+                         +--------------------------------+
-```
-
-### End-to-End Flow Diagram
-
-```mermaid
-flowchart TD
-    User["FinOps User (Google / GitHub / Email Login)"] --> UI["Next.js 14 Dashboard (Vercel)"]
-    UI -->|"Plugin AWS IAM Role + Azure DB"| DB[("PostgreSQL / Azure Data Studio")]
-    AWS["AWS Cloud Resources (Tagged with tf_address)"] -->|"Read-Only Describe & CloudWatch (Every 6h)"| Scanner["Python Boto3 Scanner Pod"]
-    Scanner -->|"Store Scans & Findings"| DB
-    DB -->|"Fetch Open Findings"| Agent["Python Remediation Agent Pod"]
-    Agent -->|"1. Redact Account IDs, ARNs & IPs"| AI["Amazon Bedrock (Claude 3) / Google Gemini"]
-    AI -->|"2. JSON Verdict: delete | resize | ignore"| Guardrails["Deterministic Python Guardrails"]
-    Guardrails -->|"Blocked: protected=true / CPU > 10% / IAM"| Audit[("Immutable Audit Log")]
-    Guardrails -->|"Passed: Safe Resource"| Fixer["Deterministic HCL Fixer + terraform validate"]
-    Fixer -->|"Open Pull Request + Plan Diff"| PR["GitHub Pull Request"]
-    PR -->|"CI Runs terraform plan"| Plan["GitHub Actions Plan Comment"]
-    Plan -->|"Human Approves & Merges to main"| Apply["GitHub Actions terraform apply"]
-    Apply -->|"Terminates Waste in AWS & Syncs DB"| AWS
-```
+![CostPilot End-to-End Architecture](.github/architecture.svg)
 
 ### Architectural Layers & Component Responsibilities
 
@@ -82,12 +24,12 @@ flowchart TD
 
 1. **Zero AWS Write Permissions in Runtime Pods**: The Scanner and Agent assume read-only IAM permissions (`ec2:Describe*`, `cloudwatch:GetMetricStatistics`, `pricing:GetProducts`, `bedrock:InvokeModel`). Neither container can terminate EC2 instances or delete EBS volumes directly.
 2. **Hardcoded Allow-List**: Only `aws_instance`, `aws_ebs_volume`, and `aws_eip` blocks can ever be edited by code. Identity, secrets, state storage, and network perimeter resources are rejected unconditionally.
-3. **Human Merge Gate + Instant Rollback**: No automated change reaches AWS without human approval of the GitHub PR `terraform plan` comment. Any applied remediation rolls back with a single `git revert`.
-4. **Data Sanitization Before AI Inference**: `redact_value` masks AWS account numbers (`123456789012` ➔ `********9012`), ARNs, and public IPs prior to prompting Bedrock or Gemini.
+3. **Human Merge Gate + Instant Rollback**: No automated change reaches AWS without human approval of the GitHub PR `terraform plan` comment. Any applied remediation rolls back cleanly with `git revert`.
+4. **Data Sanitization Before AI Inference**: `redact_value` masks AWS account numbers (`123456789012` → `********9012`), ARNs, and public IPs prior to prompting Bedrock or Gemini.
 
 ---
 
-## 2. Repository Structure (Compact 72-File Layout)
+## 2. Repository Structure
 
 ```
 costpilot/
@@ -105,8 +47,9 @@ costpilot/
 ├── k8s/
 │   ├── manifests.yaml                 # Namespace, ConfigMap, Scanner & Agent CronJobs
 │   └── secrets.example.yaml
-├── .github/workflows/
-│   └── terraform-cicd.yml             # Plan on PR, apply on merge, sync DB status
+├── .github/
+│   ├── architecture.svg               # Architecture diagram displayed at top of README
+│   └── workflows/terraform-cicd.yml   # Plan on PR, apply on merge, sync DB status
 ├── dashboard/
 │   ├── app/                           # App Router pages (/, /login, /reset-password, /architecture, /findings, /pull-requests, /audit-log, /how-it-works)
 │   ├── components/                    # AuthContext, Onboarding, Cards, Charts, Tables, Badges, Modals
