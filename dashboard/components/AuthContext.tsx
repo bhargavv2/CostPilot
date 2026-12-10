@@ -48,6 +48,8 @@ interface AuthContextType {
     token: string;
     delivered?: boolean;
     gmailInboxUrl?: string;
+    note?: string;
+    error?: string;
   }>;
   resetPassword: (email: string, token: string, newPassword: string) => Promise<boolean>;
   logout: () => void;
@@ -195,7 +197,27 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const login = async (email: string): Promise<boolean> => {
+  const hashPassword = async (plain: string): Promise<string> => {
+    if (typeof window !== "undefined" && window.crypto?.subtle) {
+      const encoded = new TextEncoder().encode(plain);
+      const buf = await window.crypto.subtle.digest("SHA-256", encoded);
+      return Array.from(new Uint8Array(buf))
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+    }
+    return btoa(plain);
+  };
+
+  const login = async (email: string, password?: string): Promise<boolean> => {
+    const pwKey = `costpilot_pw_${email.toLowerCase()}`;
+    const storedHash = localStorage.getItem(pwKey);
+    if (password !== undefined && storedHash) {
+      const candidate = await hashPassword(password);
+      if (candidate !== storedHash) {
+        throw new Error("Incorrect password. Use Forgot? if you need to reset it.");
+      }
+    }
+
     const existingConn = loadSavedAwsForUser(email);
     setAwsConnection(existingConn);
     setIsSandboxMode(false);
@@ -215,7 +237,11 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
     return true;
   };
 
-  const signup = async (email: string, _pass?: string, name?: string): Promise<boolean> => {
+  const signup = async (email: string, password?: string, name?: string): Promise<boolean> => {
+    if (password) {
+      const hash = await hashPassword(password);
+      localStorage.setItem(`costpilot_pw_${email.toLowerCase()}`, hash);
+    }
     setAwsConnection(null);
     setSessionCreds(null);
     setIsSandboxMode(false);
@@ -297,38 +323,56 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
     token: string;
     delivered?: boolean;
     gmailInboxUrl?: string;
+    note?: string;
+    error?: string;
   }> => {
-    const token = `rst_${Math.random().toString(36).substring(2, 10)}${Date.now().toString(36)}`;
-    const expiresAt = Date.now() + 60 * 60 * 1000;
-
-    const saved = localStorage.getItem("costpilot_reset_tokens");
-    const tokens: Record<string, PasswordResetRequest> = saved ? JSON.parse(saved) : {};
-    tokens[token] = { email, token, expiresAt };
-    localStorage.setItem("costpilot_reset_tokens", JSON.stringify(tokens));
-
-    const resetLink = `/reset-password?token=${token}&email=${encodeURIComponent(email)}`;
+    const fallbackToken = `rst_${Math.random().toString(36).substring(2, 10)}${Date.now().toString(36)}`;
+    const fallbackLink = `/reset-password?token=${fallbackToken}&email=${encodeURIComponent(email)}`;
 
     try {
       const res = await fetch("/api/auth/send-reset-email", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, token }),
+        body: JSON.stringify({ email }),
       });
-      const data = await res.json();
+      const data = (await res.json()) as {
+        success?: boolean;
+        delivered?: boolean;
+        token?: string;
+        resetLink?: string;
+        gmailInboxUrl?: string;
+        note?: string;
+        error?: string;
+      };
+
+      const finalToken = data.token || fallbackToken;
+      const finalLink =
+        data.resetLink ||
+        `/reset-password?token=${encodeURIComponent(finalToken)}&email=${encodeURIComponent(email)}`;
+
+      // Save local fallback copy too
+      const saved = localStorage.getItem("costpilot_reset_tokens");
+      const tokens: Record<string, PasswordResetRequest> = saved ? JSON.parse(saved) : {};
+      tokens[finalToken] = { email, token: finalToken, expiresAt: Date.now() + 60 * 60 * 1000 };
+      localStorage.setItem("costpilot_reset_tokens", JSON.stringify(tokens));
+
       return {
-        success: true,
-        resetLink,
-        token,
-        delivered: data.delivered,
-        gmailInboxUrl: data.gmailInboxUrl || "https://mail.google.com",
+        success: Boolean(data.success ?? res.ok),
+        resetLink: finalLink,
+        token: finalToken,
+        delivered: Boolean(data.delivered),
+        gmailInboxUrl: data.gmailInboxUrl || "https://mail.google.com/mail/u/0/#search/CostPilot",
+        note: data.note,
+        error: data.error,
       };
     } catch {
       return {
-        success: true,
-        resetLink,
-        token,
+        success: false,
+        resetLink: fallbackLink,
+        token: fallbackToken,
         delivered: false,
         gmailInboxUrl: "https://mail.google.com",
+        error: "Could not reach email API server.",
       };
     }
   };
@@ -336,22 +380,36 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
   const resetPassword = async (
     email: string,
     token: string,
-    _newPassword: string
+    newPassword: string
   ): Promise<boolean> => {
-    const saved = localStorage.getItem("costpilot_reset_tokens");
-    const tokens: Record<string, PasswordResetRequest> = saved ? JSON.parse(saved) : {};
-
-    const request = tokens[token];
-    if (!request) {
-      throw new Error("Invalid or expired password reset link.");
+    if (token.startsWith("v1.")) {
+      const res = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, token, newPassword }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "Invalid or expired password reset link.");
+      }
+    } else {
+      const saved = localStorage.getItem("costpilot_reset_tokens");
+      const tokens: Record<string, PasswordResetRequest> = saved ? JSON.parse(saved) : {};
+      const request = tokens[token];
+      if (!request) {
+        throw new Error("Invalid or expired password reset link.");
+      }
+      if (Date.now() > request.expiresAt) {
+        throw new Error("Password reset link has expired. Please request a new one.");
+      }
+      delete tokens[token];
+      localStorage.setItem("costpilot_reset_tokens", JSON.stringify(tokens));
     }
 
-    if (Date.now() > request.expiresAt) {
-      throw new Error("Password reset link has expired. Please request a new one.");
+    if (email) {
+      const hash = await hashPassword(newPassword);
+      localStorage.setItem(`costpilot_pw_${email.toLowerCase()}`, hash);
     }
-
-    delete tokens[token];
-    localStorage.setItem("costpilot_reset_tokens", JSON.stringify(tokens));
 
     const savedUser = localStorage.getItem("costpilot_user");
     if (savedUser) {

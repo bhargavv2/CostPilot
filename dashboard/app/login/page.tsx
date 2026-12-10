@@ -35,6 +35,7 @@ export default function LoginPage() {
   const [resetDispatched, setResetDispatched] = useState(false);
   const [generatedResetLink, setGeneratedResetLink] = useState<string | null>(null);
   const [deliveredViaGmail, setDeliveredViaGmail] = useState(false);
+  const [deliveryInfo, setDeliveryInfo] = useState<string | null>(null);
   const [gmailInboxUrl, setGmailInboxUrl] = useState<string>("https://mail.google.com");
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -54,8 +55,8 @@ export default function LoginPage() {
         await signup(email, password, name);
       }
       router.push("/");
-    } catch {
-      setMessage("Sign in failed. Please check your credentials.");
+    } catch (err: unknown) {
+      setMessage(err instanceof Error ? err.message : "Sign in failed. Please check your credentials.");
     } finally {
       setLoading(false);
     }
@@ -75,6 +76,7 @@ export default function LoginPage() {
       const res = await requestPasswordReset(forgotEmail);
       setGeneratedResetLink(res.resetLink);
       setDeliveredViaGmail(!!res.delivered);
+      setDeliveryInfo(res.error || res.note || null);
       if (res.gmailInboxUrl) setGmailInboxUrl(res.gmailInboxUrl);
       setResetDispatched(true);
     } catch {
@@ -283,12 +285,23 @@ export default function LoginPage() {
             {resetDispatched ? (
               <div className="space-y-3">
                 <div className="p-4 rounded-xl bg-zinc-900 border border-zinc-800 space-y-2.5">
-                  <div className="flex items-center gap-2 text-emerald-400 font-medium">
+                  <div
+                    className={`flex items-center gap-2 font-medium ${
+                      deliveredViaGmail ? "text-emerald-400" : "text-amber-400"
+                    }`}
+                  >
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>{deliveredViaGmail ? "Email sent" : "Reset link ready"}</span>
+                    <span>{deliveredViaGmail ? "Email sent" : "Email not sent (SMTP not set)"}</span>
                   </div>
                   <p className="text-zinc-400 text-[11px] leading-relaxed">
-                    Check <strong className="text-zinc-200">{forgotEmail}</strong> to open the password reset link.
+                    {deliveredViaGmail ? (
+                      <>
+                        Check <strong className="text-zinc-200">{forgotEmail}</strong> (including Spam) to open your password reset link.
+                      </>
+                    ) : (
+                      deliveryInfo ||
+                      "Add GMAIL_USER and GMAIL_APP_PASSWORD in Vercel Environment Variables to send emails. You can open the direct reset page below meanwhile."
+                    )}
                   </p>
 
                   <div className="space-y-2 pt-1">

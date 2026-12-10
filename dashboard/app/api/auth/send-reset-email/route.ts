@@ -1,32 +1,43 @@
 import { NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
+import { signResetToken } from "@/lib/reset-token";
+
+export const runtime = "nodejs";
+
+function resolveBaseOrigin(req: NextRequest): string {
+  const candidate =
+    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.NEXTAUTH_URL ||
+    req.headers.get("origin") ||
+    (req.headers.get("x-forwarded-host")
+      ? `${req.headers.get("x-forwarded-proto") || "https"}://${req.headers.get("x-forwarded-host")}`
+      : req.nextUrl.origin) ||
+    "http://localhost:3000";
+
+  return candidate.replace(/\/+$/, "");
+}
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const { email, token } = body;
+    const body = (await req.json()) as { email?: string; token?: string };
+    const email = (body.email || "").trim();
 
-    if (!email || !token) {
-      return NextResponse.json(
-        { error: "Email and token are required" },
-        { status: 400 }
-      );
+    if (!email) {
+      return NextResponse.json({ error: "Email address is required." }, { status: 400 });
     }
 
-    // Determine the base application URL
-    const origin =
-      process.env.NEXT_PUBLIC_APP_URL ||
-      req.headers.get("origin") ||
-      "http://localhost:3000";
-
-    const resetUrl = `${origin}/reset-password?token=${encodeURIComponent(
-      token
+    // Generate cryptographically signed stateless token (works on any device/browser)
+    const signedToken = signResetToken(email);
+    const origin = resolveBaseOrigin(req);
+    const resetPath = `/reset-password?token=${encodeURIComponent(
+      signedToken
     )}&email=${encodeURIComponent(email)}`;
+    const resetUrl = `${origin}${resetPath}`;
 
-    const gmailUser = process.env.GMAIL_USER;
-    const gmailAppPassword = process.env.GMAIL_APP_PASSWORD;
+    const gmailUser = (process.env.GMAIL_USER || "").trim();
+    const gmailAppPassword = (process.env.GMAIL_APP_PASSWORD || "").replace(/\s+/g, "");
+    const resendApiKey = (process.env.RESEND_API_KEY || "").trim();
 
-    // Email HTML Template
     const htmlContent = `
 <!DOCTYPE html>
 <html>
@@ -34,72 +45,37 @@ export async function POST(req: NextRequest) {
   <meta charset="utf-8">
   <title>Reset Your CostPilot Password</title>
 </head>
-<body style="margin: 0; padding: 0; background-color: #090a0d; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #f4f4f5;">
-  <table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #090a0d; padding: 40px 20px;">
+<body style="margin: 0; padding: 0; background-color: #09090b; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #f4f4f5;">
+  <table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #09090b; padding: 40px 20px;">
     <tr>
       <td align="center">
-        <table width="100%" max-width="560px" style="max-width: 560px; background-color: #121318; border: 1px solid #27272a; border-radius: 16px; padding: 36px 32px; text-align: left;">
-          <!-- Logo & Header -->
+        <table width="100%" style="max-width: 520px; background-color: #111114; border: 1px solid #27272a; border-radius: 14px; padding: 32px; text-align: left;">
           <tr>
-            <td style="padding-bottom: 24px; border-bottom: 1px solid #27272a;">
-              <table width="100%" border="0" cellspacing="0" cellpadding="0">
-                <tr>
-                  <td width="36" style="vertical-align: middle;">
-                    <div style="width: 32px; height: 32px; background-color: #18181b; border: 1px solid #3f3f46; border-radius: 8px; text-align: center; line-height: 32px; font-weight: bold; font-size: 16px; color: #ffffff;">
-                      🧭
-                    </div>
-                  </td>
-                  <td style="vertical-align: middle; padding-left: 12px;">
-                    <span style="font-size: 18px; font-weight: 700; color: #ffffff; letter-spacing: -0.5px;">CostPilot</span>
-                    <span style="display: block; font-size: 10px; font-family: monospace; color: #a1a1aa; text-transform: uppercase;">Cloud FinOps Security</span>
-                  </td>
-                </tr>
-              </table>
+            <td style="padding-bottom: 20px; border-bottom: 1px solid #27272a;">
+              <strong style="font-size: 16px; color: #ffffff;">CostPilot</strong>
             </td>
           </tr>
-
-          <!-- Message Body -->
           <tr>
-            <td style="padding-top: 28px; padding-bottom: 24px;">
-              <h2 style="font-size: 20px; font-weight: 700; color: #ffffff; margin: 0 0 12px 0;">
-                Password Reset Request
+            <td style="padding-top: 24px;">
+              <h2 style="font-size: 18px; font-weight: 600; color: #ffffff; margin: 0 0 12px 0;">
+                Reset your password
               </h2>
-              <p style="font-size: 14px; line-height: 1.6; color: #d4d4d8; margin: 0 0 20px 0;">
-                We received a request to change the password for your CostPilot account associated with <strong style="color: #ffffff;">${email}</strong>.
+              <p style="font-size: 14px; line-height: 1.6; color: #d4d4d8; margin: 0 0 16px 0;">
+                We received a request to reset the password for <strong style="color: #ffffff;">${email}</strong>.
               </p>
-              <p style="font-size: 14px; line-height: 1.6; color: #a1a1aa; margin: 0 0 28px 0;">
-                Click the button below to choose a new password. This link is single-use and will expire in <strong>60 minutes</strong>.
+              <p style="font-size: 13px; line-height: 1.5; color: #a1a1aa; margin: 0 0 24px 0;">
+                Click the button below to choose a new password. This link expires in 60 minutes.
               </p>
-
-              <!-- Action Button -->
-              <table width="100%" border="0" cellspacing="0" cellpadding="0">
-                <tr>
-                  <td align="center" style="padding: 12px 0 24px 0;">
-                    <a href="${resetUrl}" target="_blank" style="display: inline-block; background-color: #f4f4f5; color: #090a0d; font-size: 14px; font-weight: 600; text-decoration: none; padding: 12px 28px; border-radius: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.2);">
-                      Reset Password Now &rarr;
-                    </a>
-                  </td>
-                </tr>
-              </table>
-
-              <!-- Link Fallback -->
-              <p style="font-size: 12px; line-height: 1.5; color: #71717a; margin: 0 0 8px 0;">
-                Or copy and paste this secure URL directly into your web browser:
+              <p style="margin: 0 0 24px 0;">
+                <a href="${resetUrl}" target="_blank" style="display: inline-block; background-color: #f4f4f5; color: #09090b; font-size: 13px; font-weight: 600; text-decoration: none; padding: 11px 22px; border-radius: 8px;">
+                  Reset Password
+                </a>
               </p>
-              <p style="font-size: 11px; font-family: monospace; line-height: 1.4; color: #38bdf8; word-break: break-all; background-color: #090a0d; padding: 12px; border-radius: 8px; border: 1px solid #27272a; margin: 0 0 24px 0;">
+              <p style="font-size: 11px; color: #71717a; margin: 0 0 8px 0;">
+                Or copy this URL into your browser:
+              </p>
+              <p style="font-size: 11px; font-family: monospace; color: #a1a1aa; word-break: break-all; background-color: #09090b; padding: 10px; border-radius: 8px; border: 1px solid #27272a; margin: 0;">
                 ${resetUrl}
-              </p>
-            </td>
-          </tr>
-
-          <!-- Security Footer -->
-          <tr>
-            <td style="padding-top: 20px; border-top: 1px solid #27272a; font-size: 11px; color: #71717a; line-height: 1.5;">
-              <p style="margin: 0 0 8px 0;">
-                If you did not request a password reset, you can safely ignore this email — your existing password remains unchanged.
-              </p>
-              <p style="margin: 0; font-family: monospace; font-size: 10px; color: #52525b;">
-                CostPilot Cloud FinOps • Automated Cloud Waste Optimization
               </p>
             </td>
           </tr>
@@ -108,24 +84,16 @@ export async function POST(req: NextRequest) {
     </tr>
   </table>
 </body>
-</html>
-    `;
+</html>`.trim();
 
-    const textContent = `
-[CostPilot] Password Reset Request
+    const textContent = `Reset your CostPilot password for ${email}:\n\n${resetUrl}\n\nThis link expires in 60 minutes.`;
 
-We received a request to change the password for your CostPilot account associated with ${email}.
-
-Click the link below or paste it into your browser to reset your password (valid for 60 minutes):
-${resetUrl}
-
-If you did not request this, you can safely ignore this message.
-    `.trim();
-
-    // If Google credentials are provided, send live email through Gmail
+    // Option 1: Gmail SMTP (port 465 SSL for reliable serverless delivery)
     if (gmailUser && gmailAppPassword) {
       const transporter = nodemailer.createTransport({
-        service: "gmail",
+        host: "smtp.gmail.com",
+        port: 465,
+        secure: true,
         auth: {
           user: gmailUser,
           pass: gmailAppPassword,
@@ -133,9 +101,9 @@ If you did not request this, you can safely ignore this message.
       });
 
       await transporter.sendMail({
-        from: `"CostPilot Cloud Security" <${gmailUser}>`,
+        from: `"CostPilot" <${gmailUser}>`,
         to: email,
-        subject: "[CostPilot] Reset Your Account Password",
+        subject: "[CostPilot] Reset Your Password",
         text: textContent,
         html: htmlContent,
       });
@@ -145,25 +113,64 @@ If you did not request this, you can safely ignore this message.
         delivered: true,
         provider: "gmail",
         recipient: email,
+        token: signedToken,
+        resetLink: resetPath,
         resetUrl,
+        gmailInboxUrl: "https://mail.google.com/mail/u/0/#search/CostPilot",
       });
     }
 
-    // Fallback: If no Google credentials set yet, return simulated success with direct Gmail launch link
+    // Option 2: Optional Resend HTTP email API
+    if (resendApiKey) {
+      const resendRes = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendApiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: process.env.RESEND_FROM_EMAIL || "CostPilot <onboarding@resend.dev>",
+          to: [email],
+          subject: "[CostPilot] Reset Your Password",
+          html: htmlContent,
+          text: textContent,
+        }),
+      });
+
+      if (!resendRes.ok) {
+        const errBody = await resendRes.text();
+        throw new Error(`Resend error: ${errBody}`);
+      }
+
+      return NextResponse.json({
+        success: true,
+        delivered: true,
+        provider: "resend",
+        recipient: email,
+        token: signedToken,
+        resetLink: resetPath,
+        resetUrl,
+        gmailInboxUrl: "https://mail.google.com",
+      });
+    }
+
+    // Neither Gmail SMTP nor Resend is configured yet
     return NextResponse.json({
       success: true,
       delivered: false,
       simulated: true,
-      provider: "google_inbox",
       recipient: email,
+      token: signedToken,
+      resetLink: resetPath,
       resetUrl,
-      gmailInboxUrl: `https://mail.google.com/mail/u/0/#search/CostPilot`,
-      note: "Set GMAIL_USER and GMAIL_APP_PASSWORD in .env.local to dispatch live emails through your Google account.",
+      gmailInboxUrl: "https://mail.google.com",
+      note: "Add GMAIL_USER and GMAIL_APP_PASSWORD in Vercel Environment Variables to send real password reset emails.",
     });
-  } catch (err: any) {
-    console.error("Error sending reset email:", err);
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Failed to send reset email.";
+    console.error("Error sending reset email:", message);
     return NextResponse.json(
-      { error: err?.message || "Failed to dispatch email" },
+      { success: false, delivered: false, error: message },
       { status: 500 }
     );
   }
