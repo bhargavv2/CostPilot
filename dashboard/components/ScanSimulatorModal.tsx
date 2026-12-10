@@ -11,8 +11,6 @@ import {
   Terminal,
   Loader2,
   Server,
-  Database,
-  ArrowRight,
 } from "lucide-react";
 
 interface ScanSimulatorModalProps {
@@ -84,90 +82,84 @@ export default function ScanSimulatorModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-sm animate-fade-in">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/75 backdrop-blur-sm animate-fade-in"
+      onClick={onClose}
+    >
       <div
-        className="relative w-full max-w-2xl glass border border-zinc-800 bg-zinc-950 rounded-2xl shadow-2xl p-6 sm:p-8 space-y-6"
+        className="relative w-full max-w-xl border border-zinc-800 bg-[#111114] rounded-2xl shadow-2xl p-6 space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-zinc-800">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-200">
-              <Play className="w-4 h-4 fill-current text-zinc-300" />
-            </div>
-            <div>
-              <h3 className="text-lg font-bold text-zinc-100 tracking-tight">
-                Live Cloud Waste Scanner Simulation
-              </h3>
-              <p className="text-xs text-zinc-400">
-                Witness the 6-step FinOps automation pipeline execute in real time
-              </p>
-            </div>
+        <div className="flex items-center justify-between pb-4 border-b border-zinc-800/80">
+          <div>
+            <h3 className="text-base font-semibold text-zinc-100">
+              Run AWS Cost Scan
+            </h3>
+            <p className="text-xs text-zinc-400 mt-0.5">
+              Checks idle resources, verifies safety rules, and prepares Terraform fixes
+            </p>
           </div>
 
           <button
             onClick={onClose}
-            className="p-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 transition-colors border border-zinc-800"
+            className="p-2 rounded-lg text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900 transition-colors"
+            aria-label="Close scanner"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Step Progress List */}
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           {steps.map((step, idx) => {
             const Icon = step.icon;
             const isPast = idx < currentStep;
             const isCurrent = idx === currentStep && isRunning;
-            const isPending = idx > currentStep && !completed;
 
             return (
               <div
                 key={idx}
-                className={`p-3.5 rounded-xl border transition-all duration-200 flex items-start gap-3.5 ${
+                className={`p-3 rounded-xl border transition-all duration-200 flex items-start gap-3 ${
                   isCurrent
-                    ? "bg-zinc-900 border-zinc-600 shadow-sm"
+                    ? "bg-zinc-900/90 border-zinc-700"
                     : isPast
-                    ? "bg-zinc-900/60 border-zinc-800"
-                    : "bg-zinc-950/40 border-zinc-900 opacity-60"
+                    ? "bg-zinc-900/40 border-zinc-800/80"
+                    : "bg-transparent border-zinc-900 opacity-55"
                 }`}
               >
                 <div
-                  className={`p-2 rounded-lg border mt-0.5 shrink-0 ${
+                  className={`p-1.5 rounded-lg border mt-0.5 shrink-0 ${
                     isPast
                       ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
                       : isCurrent
-                      ? "bg-zinc-800 text-zinc-100 border-zinc-600"
+                      ? "bg-zinc-800 text-zinc-100 border-zinc-700"
                       : "bg-zinc-900 text-zinc-500 border-zinc-800"
                   }`}
                 >
                   {isCurrent ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-zinc-200" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-200" />
                   ) : isPast ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
                   ) : (
-                    <Icon className="w-4 h-4" />
+                    <Icon className="w-3.5 h-3.5" />
                   )}
                 </div>
 
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <p
-                      className={`text-xs font-medium tracking-wide ${
-                        isPast
-                          ? "text-zinc-200"
-                          : isCurrent
-                          ? "text-zinc-100 font-semibold"
-                          : "text-zinc-500"
+                      className={`text-xs font-medium ${
+                        isPast || isCurrent ? "text-zinc-100" : "text-zinc-400"
                       }`}
                     >
                       {step.label}
                     </p>
-                    <span className="text-[10px] font-mono text-zinc-500 uppercase">
-                      Step 0{idx + 1}
+                    <span className="text-[11px] text-zinc-500 shrink-0">
+                      Step {idx + 1}
                     </span>
                   </div>
-                  <p className="text-[11px] text-zinc-400 mt-0.5 leading-relaxed font-mono">
+                  <p className="text-[11px] text-zinc-500 mt-0.5 leading-relaxed">
                     {step.detail}
                   </p>
                 </div>
@@ -178,15 +170,15 @@ export default function ScanSimulatorModal({
 
         {/* Completion Notice */}
         {completed && (
-          <div className="p-3.5 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-between animate-fade-in">
+          <div className="p-3.5 rounded-xl bg-zinc-900/70 border border-zinc-800 flex items-center justify-between animate-fade-in">
             <div className="flex items-center gap-3">
-              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
               <div>
-                <p className="text-xs font-semibold text-zinc-200">
-                  Autonomous Scan & PR Generation Complete
+                <p className="text-xs font-medium text-zinc-100">
+                  Scan Complete
                 </p>
-                <p className="text-[11px] text-zinc-400 font-mono">
-                  14 resources evaluated • $1,428.50/mo total waste verified • 0 guardrail violations
+                <p className="text-[11px] text-zinc-400">
+                  14 resources checked · $1,428.50/mo waste found · 0 guardrail issues
                 </p>
               </div>
             </div>
@@ -200,30 +192,30 @@ export default function ScanSimulatorModal({
         )}
 
         {/* Control Footer */}
-        <div className="flex items-center justify-between pt-2 border-t border-zinc-800">
-          <span className="text-xs text-zinc-500 font-mono">
+        <div className="flex items-center justify-between pt-2 border-t border-zinc-800/80">
+          <span className="text-xs text-zinc-500">
             {isRunning
-              ? `Executing Step ${currentStep + 1} of ${steps.length}...`
+              ? `Running step ${currentStep + 1} of ${steps.length}...`
               : completed
-              ? "All operations verified in Postgres & GitHub"
-              : "Ready to initiate scan"}
+              ? "Ready for review"
+              : "Read-only AWS scan"}
           </span>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <button
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs text-zinc-400 hover:text-zinc-200 transition-colors"
+              className="px-3.5 py-2 rounded-lg text-xs text-zinc-400 hover:text-zinc-200 transition-colors"
             >
-              Cancel
+              Close
             </button>
 
             {!isRunning && (
               <button
                 onClick={startScan}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold text-zinc-900 bg-zinc-100 hover:bg-white shadow-sm transition-all active:scale-[0.99]"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium text-zinc-900 bg-zinc-100 hover:bg-white transition-all"
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
-                <span>{completed ? "Re-Run Scan" : "Start Live Scan"}</span>
+                <span>{completed ? "Run Again" : "Start Scan"}</span>
               </button>
             )}
           </div>

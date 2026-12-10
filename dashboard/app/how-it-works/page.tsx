@@ -1,20 +1,15 @@
 import React from "react";
 import {
-  ShieldAlert,
   Terminal,
   Cpu,
   GitPullRequest,
   CheckCircle2,
-  Lock,
-  Layers,
   Sparkles,
-  ArrowRight,
   Server,
   Database,
   Cloud,
   Check,
   X,
-  Code2,
 } from "lucide-react";
 import { GlassCard } from "@/components/Cards";
 
@@ -106,69 +101,61 @@ export default function HowItWorksPage() {
     },
   ];
 
-  const interviewTalkingPoints = [
+  const faqs = [
     {
-      q: "Why not let the LLM directly execute AWS CLI commands to terminate instances?",
-      a: "Direct execution by LLMs creates hallucination hazards, lack of auditability, and bypasses GitOps. By routing changes through Terraform PRs, every deletion is version-controlled, plan-verified, and requires human peer review before terraform apply executes.",
+      q: "Why does CostPilot open Pull Requests instead of terminating instances directly?",
+      a: "Direct termination bypasses peer review and creates Terraform state drift. Routing cleanup through Terraform Pull Requests ensures every change is version-controlled, previewed with terraform plan, and approved by a human first.",
     },
     {
-      q: "How does the system map a runtime AWS resource back to its Terraform code block?",
-      a: "Every resource carries a tf_address tag (e.g. aws_instance.idle_1). The scanner captures this tag from AWS API responses, stores it in PostgreSQL, and passes it to the fixer which deterministically edits the exact HCL block without guesswork.",
+      q: "How does CostPilot map live AWS resources back to Terraform blocks?",
+      a: "Resources carry a tf_address tag (such as aws_instance.idle_1). The scanner reads this tag, stores it in the database, and matches it to the exact Terraform resource block without guessing.",
     },
     {
-      q: "What prevents the AI from deleting production databases or IAM roles?",
-      a: "Guardrails are implemented in deterministic Python code, never trusted to LLM system prompts. Our code enforces a strict allow-list (only EC2, EBS, and EIP), forbids any IAM/Secrets/State resources, respects protected=true tags, and blocks resources with CPU activity >10%.",
+      q: "What prevents AI from modifying production databases or critical workloads?",
+      a: "Guardrails run in deterministic Python code, not prompt text. CostPilot restricts edits to approved resource types, respects protected=true tags, and blocks cleanup when CPU utilization exceeds safety thresholds.",
     },
     {
-      q: "How does CostPilot maintain zero ongoing AWS cost for portfolio demonstration?",
-      a: "After completing the demo and capturing the scan findings in PostgreSQL, all AWS resources are destroyed via terraform destroy. The dashboard gracefully switches to cached database records and demo data fallback, allowing reviewers to explore the live dashboard at zero AWS cost.",
+      q: "How does Demo Sandbox mode work without an active AWS connection?",
+      a: "When exploring without connecting an AWS account, the dashboard uses sample findings so you can inspect the workflow safely at zero AWS cost.",
     },
   ];
 
   return (
-    <div className="space-y-8 animate-fade-in">
+    <div className="space-y-6 animate-fade-in">
       {/* Title */}
-      <div className="max-w-4xl space-y-2">
-        <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-xs font-mono font-medium bg-zinc-900 text-zinc-300 border border-zinc-800">
-          <Layers className="w-3.5 h-3.5 text-zinc-400" />
-          Technical Architecture & Senior Engineering Defense
-        </div>
-        <h1 className="text-2xl sm:text-4xl font-bold text-zinc-100 tracking-tight">
+      <div className="max-w-3xl space-y-2">
+        <h1 className="text-2xl font-semibold text-zinc-100 tracking-tight">
           How CostPilot Works
         </h1>
-        <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-          CostPilot is architected around a strict principle:{" "}
-          <strong className="text-zinc-200">
-            The LLM decides and explains; deterministic code makes the edits.
-          </strong>{" "}
-          This separates probabilistic reasoning from deterministic infrastructure operations.
+        <p className="text-sm text-zinc-400 leading-relaxed">
+          AI evaluates utilization risk, while deterministic code generates clean Terraform changes for your team to review before anything changes in AWS.
         </p>
       </div>
 
       {/* 8-Step System Pipeline */}
       <GlassCard
-        title="Autonomous 8-Step Remediation Lifecycle"
-        subtitle="Data flow across cloud providers, container runtimes, and CI/CD pipelines"
+        title="Remediation Workflow"
+        subtitle="From read-only AWS scan to merged Terraform cleanup"
       >
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
           {steps.map((step) => {
             const Icon = step.icon;
             return (
               <div
                 key={step.num}
-                className="p-4 rounded-xl bg-zinc-900/50 border border-zinc-800 hover:border-zinc-700 transition-all flex flex-col justify-between"
+                className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 flex flex-col justify-between"
               >
                 <div>
                   <div className="flex items-center justify-between mb-3">
-                    <span className="font-mono text-[11px] font-semibold text-zinc-500">
-                      STEP {step.num}
+                    <span className="font-mono text-xs text-zinc-500">
+                      {step.num}
                     </span>
-                    <div className="p-2 rounded-lg bg-zinc-800 text-zinc-300 border border-zinc-700">
-                      <Icon className="w-4 h-4 text-zinc-300" />
+                    <div className="p-1.5 rounded-lg bg-zinc-900 text-zinc-300 border border-zinc-800">
+                      <Icon className="w-3.5 h-3.5 text-zinc-300" />
                     </div>
                   </div>
-                  <h4 className="text-xs sm:text-sm font-semibold text-zinc-100 mb-1">{step.title}</h4>
-                  <span className="inline-block text-[10px] font-mono text-zinc-400 bg-zinc-900 px-1.5 py-0.5 rounded border border-zinc-800 mb-2">
+                  <h4 className="text-sm font-medium text-zinc-100 mb-1">{step.title}</h4>
+                  <span className="inline-block text-[11px] font-mono text-zinc-400 mb-2">
                     {step.tech}
                   </span>
                   <p className="text-xs text-zinc-400 leading-relaxed">{step.desc}</p>
@@ -179,33 +166,33 @@ export default function HowItWorksPage() {
         </div>
       </GlassCard>
 
-      {/* Comparison: CostPilot vs Traditional FinOps Scripts */}
+      {/* Comparison: CostPilot vs Manual Scripts */}
       <GlassCard
-        title="Architectural Comparison: CostPilot vs Traditional Scripts"
-        subtitle="How CostPilot eliminates the operational hazards of traditional FinOps tooling"
+        title="CostPilot vs Manual Cleanup Scripts"
+        subtitle="Why GitOps pull requests are safer than direct CLI termination"
       >
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-zinc-800 text-zinc-500 font-mono text-[11px] uppercase">
-                <th className="py-3 px-4 font-medium">Evaluation Dimension</th>
-                <th className="py-3 px-4 text-zinc-400 font-medium">Traditional Scripts</th>
-                <th className="py-3 px-4 text-emerald-400 font-medium">CostPilot Platform</th>
+              <tr className="border-b border-zinc-800 text-zinc-500">
+                <th className="py-3 px-4 font-medium">Area</th>
+                <th className="py-3 px-4 text-zinc-400 font-medium">Manual Scripts</th>
+                <th className="py-3 px-4 text-emerald-400 font-medium">CostPilot</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-800/60">
               {comparison.map((item, idx) => (
                 <tr key={idx} className="hover:bg-zinc-900/30 transition-colors">
-                  <td className="py-3.5 px-4 font-medium text-zinc-200">
+                  <td className="py-3 px-4 font-medium text-zinc-200">
                     {item.feature}
                   </td>
-                  <td className="py-3.5 px-4 text-zinc-400 font-mono text-[11px]">
+                  <td className="py-3 px-4 text-zinc-400">
                     <div className="flex items-start gap-2">
                       <X className="w-4 h-4 text-zinc-500 shrink-0 mt-0.5" />
                       <span>{item.traditional}</span>
                     </div>
                   </td>
-                  <td className="py-3.5 px-4 text-zinc-200 font-mono text-[11px]">
+                  <td className="py-3 px-4 text-zinc-200">
                     <div className="flex items-start gap-2">
                       <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                       <span>{item.costpilot}</span>
@@ -218,26 +205,21 @@ export default function HowItWorksPage() {
         </div>
       </GlassCard>
 
-      {/* Senior Interview Talking Points */}
-      <div className="space-y-3">
-        <h2 className="text-lg font-bold text-zinc-100 tracking-tight flex items-center gap-2">
-          <Lock className="w-4 h-4 text-zinc-400" />
-          Senior Technical Architecture & Recruiter Defense
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {interviewTalkingPoints.map((item, i) => (
-            <div key={i} className="glass p-4 border border-zinc-800 space-y-2 rounded-xl bg-zinc-900/40">
-              <h3 className="text-xs sm:text-sm font-semibold text-zinc-200 flex items-start gap-2">
-                <span className="font-mono text-zinc-500">Q{i + 1}:</span>
-                <span>{item.q}</span>
+      {/* Frequently Asked Questions */}
+      <GlassCard title="Frequently Asked Questions">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {faqs.map((item, i) => (
+            <div key={i} className="p-4 rounded-xl bg-zinc-900/30 border border-zinc-800/80 space-y-1.5">
+              <h3 className="text-sm font-medium text-zinc-100">
+                {item.q}
               </h3>
-              <p className="text-xs text-zinc-400 leading-relaxed pl-5 border-l border-zinc-800">
+              <p className="text-xs text-zinc-400 leading-relaxed">
                 {item.a}
               </p>
             </div>
           ))}
         </div>
-      </div>
+      </GlassCard>
     </div>
   );
 }
