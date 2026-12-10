@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect } from "react";
+import { SessionProvider, signIn, signOut, useSession } from "next-auth/react";
 import { User, AwsAccountConnection } from "@/lib/types";
 
 interface PasswordResetRequest {
@@ -9,11 +10,17 @@ interface PasswordResetRequest {
   expiresAt: number;
 }
 
+interface OAuthAvailability {
+  google: boolean;
+  github: boolean;
+}
+
 interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
   awsConnection: AwsAccountConnection | null;
   isSandboxMode: boolean;
+  oauthEnabled: OAuthAvailability;
   login: (email: string, password?: string) => Promise<boolean>;
   signup: (email: string, password?: string, name?: string) => Promise<boolean>;
   loginWithSocial: (
@@ -50,14 +57,36 @@ const SANDBOX_AWS_CONN: AwsAccountConnection = {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
+function AuthStateProvider({ children }: { children: React.ReactNode }) {
+  const { data: session, status: sessionStatus } = useSession();
   const [user, setUser] = useState<User | null>(null);
   const [awsConnection, setAwsConnection] = useState<AwsAccountConnection | null>(null);
   const [isSandboxMode, setIsSandboxMode] = useState<boolean>(false);
+  const [oauthEnabled, setOauthEnabled] = useState<OAuthAvailability>({
+    google: false,
+    github: false,
+  });
   const [mounted, setMounted] = useState(false);
 
+  // Detect configured NextAuth OAuth providers (Google / GitHub) without hardcoding secrets in client
   useEffect(() => {
-    // Read from localStorage without auto-populating fake data
+    fetch("/api/auth/providers")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((providers) => {
+        if (providers) {
+          setOauthEnabled({
+            google: Boolean(providers.google),
+            github: Boolean(providers.github),
+          });
+        }
+      })
+      .catch(() => {
+        // Ignore network errors and keep fallback enabled
+      });
+  }, []);
+
+  // Load persisted AWS & user state from localStorage
+  useEffect(() => {
     const savedUser = localStorage.getItem("costpilot_user");
     const savedAws = localStorage.getItem("costpilot_aws");
     const savedSandbox = localStorage.getItem("costpilot_sandbox");
@@ -65,21 +94,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (savedUser) {
       try {
         setUser(JSON.parse(savedUser));
-      } catch (e) {
+      } catch {
         setUser(null);
       }
-    } else {
-      setUser(null); // Fresh visitor starts unauthenticated
     }
 
     if (savedAws) {
       try {
         setAwsConnection(JSON.parse(savedAws));
-      } catch (e) {
+      } catch {
         setAwsConnection(null);
       }
-    } else {
-      setAwsConnection(null); // Fresh user starts without connected AWS account
     }
 
     if (savedSandbox === "true") {
@@ -88,6 +113,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     setMounted(true);
   }, []);
+
+  // Hydrate authenticated NextAuth session (Google / GitHub OAuth) into app user state
+  useEffect(() => {
+    if (sessionStatus !== "authenticated" || !session?.user?.email) return;
+
+    const sessionUser = session.user as {
+      name?: string | null;
+      email?: string | null;
+      image?: string | null;
+      provider?: string;
+    };
+    const provider: "google" | "github" | "email" =
+      sessionUser.provider === "google"
+        ? "google"
+        : sessionUser.provider === "github"
+        ? "github"
+        : "email";
+
+    const hydratedUser: User = {
+      id: `usr-${provider}-${sessionUser.email?.slice(0, 4) || "auth"}`,
+      email: sessionUser.email || "",
+      name: sessionUser.name || sessionUser.email?.split("@")[0] || "FinOps User",
+      role: "finops_lead",
+      provider,
+      avatarUrl: sessionUser.image || undefined,
+      awsConnected: !!awsConnection,
+      connectedAccountId: awsConnection?.accountId,
+      azureDbConnected: !!awsConnection?.azureDbUrl,
+    };
+
+    setUser(hydratedUser);
+    localStorage.setItem("costpilot_user", JSON.stringify(hydratedUser));
+  }, [sessionStatus, session, awsConnection]);
 
   const login = async (email: string): Promise<boolean> => {
     const newUser: User = {
@@ -124,6 +182,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     provider: "google" | "github",
     profile?: { name: string; email: string; avatarUrl?: string }
   ): Promise<boolean> => {
+    // Use real NextAuth OAuth redirect when credentials are configured and no explicit demo profile was selected
+    if (!profile && oauthEnabled[provider]) {
+      await signIn(provider, { callbackUrl: "/" });
+      return true;
+    }
+
     const defaultEmail =
       provider === "google" ? "bhargav.sai.cloud@gmail.com" : "bhargavv2@github.com";
     const defaultName = provider === "google" ? "Bhargav Sai" : "bhargavv2";
@@ -154,9 +218,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     gmailInboxUrl?: string;
   }> => {
     const token = `rst_${Math.random().toString(36).substring(2, 10)}${Date.now().toString(36)}`;
-    const expiresAt = Date.now() + 60 * 60 * 1000; // 1 hour validity
+    const expiresAt = Date.now() + 60 * 60 * 1000;
 
-    // Store in localStorage
     const saved = localStorage.getItem("costpilot_reset_tokens");
     const tokens: Record<string, PasswordResetRequest> = saved ? JSON.parse(saved) : {};
     tokens[token] = { email, token, expiresAt };
@@ -176,9 +239,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         resetLink,
         token,
         delivered: data.delivered,
-        gmailInboxUrl: data.gmailInboxUrl || `https://mail.google.com`,
+        gmailInboxUrl: data.gmailInboxUrl || "https://mail.google.com",
       };
-    } catch (e) {
+    } catch {
       return {
         success: true,
         resetLink,
@@ -192,7 +255,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const resetPassword = async (
     email: string,
     token: string,
-    newPassword: string
+    _newPassword: string
   ): Promise<boolean> => {
     const saved = localStorage.getItem("costpilot_reset_tokens");
     const tokens: Record<string, PasswordResetRequest> = saved ? JSON.parse(saved) : {};
@@ -206,11 +269,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error("Password reset link has expired. Please request a new one.");
     }
 
-    // Successfully reset: clean up token
     delete tokens[token];
     localStorage.setItem("costpilot_reset_tokens", JSON.stringify(tokens));
 
-    // Update stored user credentials if matches
     const savedUser = localStorage.getItem("costpilot_user");
     if (savedUser) {
       const parsed = JSON.parse(savedUser);
@@ -232,6 +293,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem("costpilot_user");
     localStorage.removeItem("costpilot_aws");
     localStorage.removeItem("costpilot_sandbox");
+    if (sessionStatus === "authenticated") {
+      void signOut({ redirect: false });
+    }
   };
 
   const saveAwsConnection = (conn: AwsAccountConnection) => {
@@ -292,6 +356,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isAuthenticated: !!user,
         awsConnection,
         isSandboxMode,
+        oauthEnabled,
         login,
         signup,
         loginWithSocial,
@@ -305,6 +370,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     >
       {mounted ? children : <div className="min-h-screen bg-[#07090e]" />}
     </AuthContext.Provider>
+  );
+}
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  return (
+    <SessionProvider>
+      <AuthStateProvider>{children}</AuthStateProvider>
+    </SessionProvider>
   );
 }
 

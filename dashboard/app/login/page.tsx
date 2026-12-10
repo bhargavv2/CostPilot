@@ -21,7 +21,7 @@ import { useAuth } from "@/components/AuthContext";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login, signup, loginWithSocial, requestPasswordReset, user } = useAuth();
+  const { login, signup, loginWithSocial, requestPasswordReset, oauthEnabled, user } = useAuth();
 
   const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
   const [email, setEmail] = useState("");
@@ -96,13 +96,16 @@ export default function LoginPage() {
     setSocialLoading(provider);
     setMessage(null);
 
-    // Simulated fast OAuth 2.0 handshake
-    setTimeout(async () => {
-      await loginWithSocial(provider, profile);
-      setSocialLoading(null);
-      setShowGoogleChooser(false);
-      router.push("/");
-    }, 800);
+    // Real NextAuth OAuth redirect if configured and no explicit demo profile was selected
+    if (!profile && oauthEnabled[provider]) {
+      await loginWithSocial(provider);
+      return;
+    }
+
+    await loginWithSocial(provider, profile);
+    setSocialLoading(null);
+    setShowGoogleChooser(false);
+    router.push("/");
   };
 
   const handleDemoFill = () => {
@@ -142,7 +145,9 @@ export default function LoginPage() {
               <div className="space-y-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => setShowGoogleChooser(true)}
+                  onClick={() =>
+                    oauthEnabled.google ? handleSocialLogin("google") : setShowGoogleChooser(true)
+                  }
                   disabled={socialLoading !== null}
                   className="w-full flex items-center justify-center gap-3 py-2.5 px-4 rounded-xl text-xs font-medium text-zinc-200 bg-zinc-900 hover:bg-zinc-800/90 border border-zinc-700/80 transition-all active:scale-[0.99] disabled:opacity-50"
                 >
@@ -529,7 +534,9 @@ export default function LoginPage() {
             </div>
 
             <p className="text-xs text-zinc-400">
-              Choose an existing Google account to continue to CostPilot FinOps:
+              Choose an existing account to test CostPilot FinOps, or add free{" "}
+              <code className="text-zinc-300 font-mono">GOOGLE_CLIENT_ID</code> &amp;{" "}
+              <code className="text-zinc-300 font-mono">GOOGLE_CLIENT_SECRET</code> in Vercel for live Google OAuth:
             </p>
 
             {/* Existing Accounts List */}
