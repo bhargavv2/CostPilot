@@ -2,7 +2,18 @@
 
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { SessionProvider, signIn, signOut, useSession } from "next-auth/react";
-import { User, AwsAccountConnection } from "@/lib/types";
+import { User, AwsAccountConnection, LiveScanResult } from "@/lib/types";
+
+export interface ActiveAwsCredentials {
+  authMethod: "keys" | "role";
+  accessKeyId?: string;
+  secretAccessKey?: string;
+  roleArn?: string;
+  region: string;
+  aiEngine: "bedrock" | "gemini";
+  accountName?: string;
+  azureDbUrl?: string;
+}
 
 interface PasswordResetRequest {
   email: string;
@@ -19,6 +30,8 @@ interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
   awsConnection: AwsAccountConnection | null;
+  liveScan: LiveScanResult | null;
+  hasSessionCredentials: boolean;
   isSandboxMode: boolean;
   oauthEnabled: OAuthAvailability;
   login: (email: string, password?: string) => Promise<boolean>;
@@ -26,7 +39,7 @@ interface AuthContextType {
   loginWithSocial: (
     provider: "google" | "github",
     profile?: { name: string; email: string; avatarUrl?: string }
-  ) => Promise<boolean>;
+  ) => Promise<"redirected" | "signed_in">;
   requestPasswordReset: (
     email: string
   ) => Promise<{
@@ -38,6 +51,9 @@ interface AuthContextType {
   }>;
   resetPassword: (email: string, token: string, newPassword: string) => Promise<boolean>;
   logout: () => void;
+  connectAndScanAws: (creds: ActiveAwsCredentials) => Promise<LiveScanResult>;
+  runLiveScan: () => Promise<LiveScanResult>;
+  updateLivePrStatus: (prNumber: number) => void;
   saveAwsConnection: (conn: AwsAccountConnection) => void;
   disconnectAws: () => void;
   loadSandboxData: () => void;
@@ -57,10 +73,15 @@ const SANDBOX_AWS_CONN: AwsAccountConnection = {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+function getUserAwsStorageKey(email?: string | null): string {
+  return email ? `costpilot_aws_${email.toLowerCase()}` : "costpilot_aws";
+}
+
 function AuthStateProvider({ children }: { children: React.ReactNode }) {
   const { data: session, status: sessionStatus } = useSession();
   const [user, setUser] = useState<User | null>(null);
   const [awsConnection, setAwsConnection] = useState<AwsAccountConnection | null>(null);
+  const [sessionCreds, setSessionCreds] = useState<ActiveAwsCredentials | null>(null);
   const [isSandboxMode, setIsSandboxMode] = useState<boolean>(false);
   const [oauthEnabled, setOauthEnabled] = useState<OAuthAvailability>({
     google: false,
@@ -85,19 +106,23 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
       });
   }, []);
 
-  // Load persisted AWS & user state from localStorage
+  // Load persisted AWS & user state from localStorage scoped per user
   useEffect(() => {
     const savedUser = localStorage.getItem("costpilot_user");
-    const savedAws = localStorage.getItem("costpilot_aws");
     const savedSandbox = localStorage.getItem("costpilot_sandbox");
+    let parsedUser: User | null = null;
 
     if (savedUser) {
       try {
-        setUser(JSON.parse(savedUser));
+        parsedUser = JSON.parse(savedUser) as User;
+        setUser(parsedUser);
       } catch {
         setUser(null);
       }
     }
+
+    const storageKey = getUserAwsStorageKey(parsedUser?.email);
+    const savedAws = localStorage.getItem(storageKey);
 
     if (savedAws) {
       try {
@@ -124,6 +149,7 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
       image?: string | null;
       provider?: string;
     };
+    const email = sessionUser.email || "";
     const provider: "google" | "github" | "email" =
       sessionUser.provider === "google"
         ? "google"
@@ -131,32 +157,58 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
         ? "github"
         : "email";
 
+    const storageKey = getUserAwsStorageKey(email);
+    let userConn: AwsAccountConnection | null = null;
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) userConn = JSON.parse(raw) as AwsAccountConnection;
+    } catch {
+      userConn = null;
+    }
+    if (userConn && !awsConnection) {
+      setAwsConnection(userConn);
+    }
+
+    const activeConn = awsConnection || userConn;
     const hydratedUser: User = {
-      id: `usr-${provider}-${sessionUser.email?.slice(0, 4) || "auth"}`,
-      email: sessionUser.email || "",
-      name: sessionUser.name || sessionUser.email?.split("@")[0] || "FinOps User",
+      id: `usr-${provider}-${email.slice(0, 4) || "auth"}`,
+      email,
+      name: sessionUser.name || email.split("@")[0] || "FinOps User",
       role: "finops_lead",
       provider,
       avatarUrl: sessionUser.image || undefined,
-      awsConnected: !!awsConnection,
-      connectedAccountId: awsConnection?.accountId,
-      azureDbConnected: !!awsConnection?.azureDbUrl,
+      awsConnected: !!activeConn,
+      connectedAccountId: activeConn?.accountId,
+      azureDbConnected: !!activeConn?.azureDbUrl,
     };
 
     setUser(hydratedUser);
     localStorage.setItem("costpilot_user", JSON.stringify(hydratedUser));
   }, [sessionStatus, session, awsConnection]);
 
+  const loadSavedAwsForUser = (userEmail: string): AwsAccountConnection | null => {
+    try {
+      const raw = localStorage.getItem(getUserAwsStorageKey(userEmail));
+      return raw ? (JSON.parse(raw) as AwsAccountConnection) : null;
+    } catch {
+      return null;
+    }
+  };
+
   const login = async (email: string): Promise<boolean> => {
+    const existingConn = loadSavedAwsForUser(email);
+    setAwsConnection(existingConn);
+    setIsSandboxMode(false);
+    localStorage.removeItem("costpilot_sandbox");
     const newUser: User = {
       id: `usr-${Date.now().toString().slice(-4)}`,
       email,
       name: email.split("@")[0].replace(".", " "),
       role: "finops_lead",
       provider: "email",
-      awsConnected: !!awsConnection,
-      connectedAccountId: awsConnection?.accountId,
-      azureDbConnected: !!awsConnection?.azureDbUrl,
+      awsConnected: !!existingConn,
+      connectedAccountId: existingConn?.accountId,
+      azureDbConnected: !!existingConn?.azureDbUrl,
     };
     setUser(newUser);
     localStorage.setItem("costpilot_user", JSON.stringify(newUser));
@@ -164,6 +216,10 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signup = async (email: string, _pass?: string, name?: string): Promise<boolean> => {
+    setAwsConnection(null);
+    setSessionCreds(null);
+    setIsSandboxMode(false);
+    localStorage.removeItem("costpilot_sandbox");
     const newUser: User = {
       id: `usr-${Date.now().toString().slice(-4)}`,
       email,
@@ -181,31 +237,56 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
   const loginWithSocial = async (
     provider: "google" | "github",
     profile?: { name: string; email: string; avatarUrl?: string }
-  ): Promise<boolean> => {
+  ): Promise<"redirected" | "signed_in"> => {
     // Use real NextAuth OAuth redirect when credentials are configured and no explicit demo profile was selected
-    if (!profile && oauthEnabled[provider]) {
-      await signIn(provider, { callbackUrl: "/" });
-      return true;
+    if (!profile) {
+      let isLiveOAuth = oauthEnabled[provider];
+      if (!isLiveOAuth) {
+        try {
+          const res = await fetch("/api/auth/providers");
+          if (res.ok) {
+            const providers = (await res.json()) as Record<string, unknown>;
+            isLiveOAuth = Boolean(providers?.[provider]);
+            if (providers) {
+              setOauthEnabled({
+                google: Boolean(providers.google),
+                github: Boolean(providers.github),
+              });
+            }
+          }
+        } catch {
+          // Keep fallback if providers check fails
+        }
+      }
+      if (isLiveOAuth) {
+        await signIn(provider, { callbackUrl: "/" });
+        return "redirected";
+      }
     }
 
     const defaultEmail =
       provider === "google" ? "bhargav.sai.cloud@gmail.com" : "bhargavv2@github.com";
     const defaultName = provider === "google" ? "Bhargav Sai" : "bhargavv2";
+    const resolvedEmail = profile?.email || defaultEmail;
+    const existingConn = loadSavedAwsForUser(resolvedEmail);
+    setAwsConnection(existingConn);
+    setIsSandboxMode(false);
+    localStorage.removeItem("costpilot_sandbox");
 
     const newUser: User = {
       id: `usr-${provider}-${Date.now().toString().slice(-4)}`,
-      email: profile?.email || defaultEmail,
+      email: resolvedEmail,
       name: profile?.name || defaultName,
       role: "finops_lead",
       provider,
       avatarUrl: profile?.avatarUrl,
-      awsConnected: !!awsConnection,
-      connectedAccountId: awsConnection?.accountId,
-      azureDbConnected: !!awsConnection?.azureDbUrl,
+      awsConnected: !!existingConn,
+      connectedAccountId: existingConn?.accountId,
+      azureDbConnected: !!existingConn?.azureDbUrl,
     };
     setUser(newUser);
     localStorage.setItem("costpilot_user", JSON.stringify(newUser));
-    return true;
+    return "signed_in";
   };
 
   const requestPasswordReset = async (
@@ -287,10 +368,13 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    const storageKey = getUserAwsStorageKey(user?.email);
     setUser(null);
     setAwsConnection(null);
+    setSessionCreds(null);
     setIsSandboxMode(false);
     localStorage.removeItem("costpilot_user");
+    localStorage.removeItem(storageKey);
     localStorage.removeItem("costpilot_aws");
     localStorage.removeItem("costpilot_sandbox");
     if (sessionStatus === "authenticated") {
@@ -299,9 +383,10 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
   };
 
   const saveAwsConnection = (conn: AwsAccountConnection) => {
+    const storageKey = getUserAwsStorageKey(user?.email);
     setAwsConnection(conn);
     setIsSandboxMode(false);
-    localStorage.setItem("costpilot_aws", JSON.stringify(conn));
+    localStorage.setItem(storageKey, JSON.stringify(conn));
     localStorage.removeItem("costpilot_sandbox");
     if (user) {
       const updatedUser = {
@@ -315,9 +400,84 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const executeScanWithCreds = async (creds: ActiveAwsCredentials): Promise<LiveScanResult> => {
+    const res = await fetch("/api/aws/scan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(creds),
+    });
+    const data = (await res.json()) as { ok?: boolean; error?: string; scan?: LiveScanResult };
+    if (!res.ok || !data.ok || !data.scan) {
+      throw new Error(data.error || "Failed to scan AWS account.");
+    }
+
+    const scan = data.scan;
+    const maskedKeyPrefix = creds.accessKeyId
+      ? `${creds.accessKeyId.slice(0, 4)}****${creds.accessKeyId.slice(-4)}`
+      : undefined;
+
+    const conn: AwsAccountConnection = {
+      accountId: scan.accountId,
+      accountName: creds.accountName?.trim() || `AWS #${scan.accountId}`,
+      callerArn: scan.callerArn,
+      roleArn: creds.authMethod === "role" ? creds.roleArn?.trim() || undefined : undefined,
+      accessKeyId: creds.authMethod === "keys" ? maskedKeyPrefix : undefined,
+      region: scan.primaryRegion,
+      aiEngine: creds.aiEngine,
+      azureDbUrl: creds.azureDbUrl?.trim() || undefined,
+      connectedAt: awsConnection?.connectedAt || scan.scannedAt,
+      lastScanAt: scan.scannedAt,
+      status: "connected",
+      liveScan: scan,
+    };
+
+    // Keep secret credentials strictly in memory for the current tab only (never persisted to localStorage)
+    setSessionCreds(creds);
+    saveAwsConnection(conn);
+    return scan;
+  };
+
+  const connectAndScanAws = async (creds: ActiveAwsCredentials): Promise<LiveScanResult> => {
+    return executeScanWithCreds(creds);
+  };
+
+  const runLiveScan = async (): Promise<LiveScanResult> => {
+    if (!sessionCreds) {
+      throw new Error("Please re-enter your AWS credentials in AWS Settings to run a fresh scan.");
+    }
+    return executeScanWithCreds(sessionCreds);
+  };
+
+  const updateLivePrStatus = (prNumber: number) => {
+    if (!awsConnection?.liveScan) return;
+    const updatedPrs = awsConnection.liveScan.prs.map((p) =>
+      p.pr_number === prNumber
+        ? { ...p, pr_status: "merged" as const, merged_at: new Date().toISOString() }
+        : p
+    );
+    const mergedCount = updatedPrs.filter((p) => p.pr_status === "merged").length;
+    const openCount = updatedPrs.filter((p) => p.pr_status === "open").length;
+    const updatedConn: AwsAccountConnection = {
+      ...awsConnection,
+      liveScan: {
+        ...awsConnection.liveScan,
+        prs: updatedPrs,
+        stats: {
+          ...awsConnection.liveScan.stats,
+          prs_open: openCount,
+          prs_merged: mergedCount,
+        },
+      },
+    };
+    saveAwsConnection(updatedConn);
+  };
+
   const disconnectAws = () => {
+    const storageKey = getUserAwsStorageKey(user?.email);
     setAwsConnection(null);
+    setSessionCreds(null);
     setIsSandboxMode(false);
+    localStorage.removeItem(storageKey);
     localStorage.removeItem("costpilot_aws");
     localStorage.removeItem("costpilot_sandbox");
     if (user) {
@@ -333,20 +493,30 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
   };
 
   const loadSandboxData = () => {
+    const activeUser: User = user || {
+      id: "usr-sandbox-demo",
+      email: "demo@costpilot.dev",
+      name: "Demo Visitor",
+      role: "finops_lead",
+      provider: "email",
+      awsConnected: true,
+      connectedAccountId: SANDBOX_AWS_CONN.accountId,
+      azureDbConnected: true,
+    };
+    const updatedUser = {
+      ...activeUser,
+      awsConnected: true,
+      connectedAccountId: SANDBOX_AWS_CONN.accountId,
+      azureDbConnected: true,
+    };
+    const storageKey = getUserAwsStorageKey(updatedUser.email);
+    setUser(updatedUser);
     setAwsConnection(SANDBOX_AWS_CONN);
+    setSessionCreds(null);
     setIsSandboxMode(true);
-    localStorage.setItem("costpilot_aws", JSON.stringify(SANDBOX_AWS_CONN));
+    localStorage.setItem("costpilot_user", JSON.stringify(updatedUser));
+    localStorage.setItem(storageKey, JSON.stringify(SANDBOX_AWS_CONN));
     localStorage.setItem("costpilot_sandbox", "true");
-    if (user) {
-      const updatedUser = {
-        ...user,
-        awsConnected: true,
-        connectedAccountId: SANDBOX_AWS_CONN.accountId,
-        azureDbConnected: true,
-      };
-      setUser(updatedUser);
-      localStorage.setItem("costpilot_user", JSON.stringify(updatedUser));
-    }
   };
 
   return (
@@ -355,6 +525,8 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
         user,
         isAuthenticated: !!user,
         awsConnection,
+        liveScan: isSandboxMode ? null : awsConnection?.liveScan || null,
+        hasSessionCredentials: !!sessionCreds,
         isSandboxMode,
         oauthEnabled,
         login,
@@ -363,12 +535,15 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
         requestPasswordReset,
         resetPassword,
         logout,
+        connectAndScanAws,
+        runLiveScan,
+        updateLivePrStatus,
         saveAwsConnection,
         disconnectAws,
         loadSandboxData,
       }}
     >
-      {mounted ? children : <div className="min-h-screen bg-[#07090e]" />}
+      {mounted ? children : <div className="min-h-screen bg-[#09090b]" />}
     </AuthContext.Provider>
   );
 }

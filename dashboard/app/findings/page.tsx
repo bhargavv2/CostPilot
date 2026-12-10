@@ -12,7 +12,7 @@ import { Finding, Column } from "@/lib/types";
 import { formatCurrency, maskResourceId } from "@/lib/utils";
 
 export default function FindingsPage() {
-  const { user, awsConnection } = useAuth();
+  const { user, awsConnection, liveScan, isSandboxMode } = useAuth();
   const [filterType, setFilterType] = useState<string>("ALL");
   const [filterTeam, setFilterTeam] = useState<string>("ALL");
   const [filterStatus, setFilterStatus] = useState<string>("ALL");
@@ -20,18 +20,16 @@ export default function FindingsPage() {
   const [selectedFinding, setSelectedFinding] = useState<Finding | null>(null);
 
   if (!user) return <GuestLandingGate />;
-  if (!awsConnection) return <EmptyStateOnboarding />;
+  if (!awsConnection || (!isSandboxMode && !liveScan)) return <EmptyStateOnboarding />;
+
+  const sourceFindings = isSandboxMode ? DEMO_FINDINGS : liveScan!.findings;
 
   const teams = [
     "ALL",
-    "data-platform",
-    "core-platform",
-    "search-infra",
-    "payments-service",
-    "growth-api",
+    ...Array.from(new Set(sourceFindings.map((f) => f.service_team).filter(Boolean))),
   ];
 
-  const filteredData = DEMO_FINDINGS.filter((f) => {
+  const filteredData = sourceFindings.filter((f) => {
     const matchesType = filterType === "ALL" || f.resource_type === filterType;
     const matchesTeam = filterTeam === "ALL" || f.service_team === filterTeam;
     const matchesStatus =
@@ -45,12 +43,12 @@ export default function FindingsPage() {
     return matchesType && matchesTeam && matchesStatus && matchesSearch;
   });
 
-  const totalIdentified = DEMO_FINDINGS.reduce((acc, c) => acc + c.estimated_monthly_cost, 0);
-  const totalRemediated = DEMO_FINDINGS.filter((f) => f.status === "resolved").reduce(
+  const totalIdentified = sourceFindings.reduce((acc, c) => acc + c.estimated_monthly_cost, 0);
+  const totalRemediated = sourceFindings.filter((f) => f.status === "resolved").reduce(
     (acc, c) => acc + c.estimated_monthly_cost,
     0
   );
-  const totalOpen = DEMO_FINDINGS.filter((f) => f.status === "open").reduce(
+  const totalOpen = sourceFindings.filter((f) => f.status === "open").reduce(
     (acc, c) => acc + c.estimated_monthly_cost,
     0
   );

@@ -13,20 +13,24 @@ import {
 import { formatCurrency } from "@/lib/utils";
 
 export default function ArchitecturePage() {
-  const { user, awsConnection } = useAuth();
+  const { user, awsConnection, liveScan, isSandboxMode } = useAuth();
   const [activePillar, setActivePillar] = useState<string>("ALL");
   const [showTerraformCode, setShowTerraformCode] = useState(false);
-
-  const comparison = DEMO_ARCHITECTURE_COMPARISON;
-  const checks = DEMO_TRUSTED_ADVISOR_CHECKS;
 
   if (!user) {
     return <GuestLandingGate />;
   }
 
-  if (!awsConnection) {
+  if (!awsConnection || (!isSandboxMode && !liveScan)) {
     return <EmptyStateOnboarding />;
   }
+
+  const comparison = isSandboxMode
+    ? DEMO_ARCHITECTURE_COMPARISON
+    : liveScan!.architectureComparison;
+  const checks = isSandboxMode
+    ? DEMO_TRUSTED_ADVISOR_CHECKS
+    : liveScan!.trustedAdvisorChecks;
 
   const filteredChecks = checks.filter((c) =>
     activePillar === "ALL" ? true : c.category === activePillar
@@ -41,7 +45,7 @@ export default function ArchitecturePage() {
           Infrastructure Redesign Plan
         </h1>
         <p className="text-xs sm:text-sm text-zinc-400 mt-1 max-w-2xl">
-          Replace oversized, single-AZ legacy services with faster, modern AWS managed primitives to cut monthly spend by {comparison.savingsPercentage}%.
+          Replace oversized or idle services in AWS #{awsConnection.accountId} to lower monthly spend by {comparison.savingsPercentage}%.
         </p>
       </div>
 
@@ -50,7 +54,7 @@ export default function ArchitecturePage() {
         <StatCard
           title="Current Spend"
           value={`${formatCurrency(comparison.existingBudgetMonthly)}/mo`}
-          subtitle="Legacy over-provisioned setup"
+          subtitle={isSandboxMode ? "Sample legacy setup" : `Account #${awsConnection.accountId}`}
         />
         <StatCard
           title="Recommended Spend"
@@ -61,10 +65,10 @@ export default function ArchitecturePage() {
         />
         <StatCard
           title="Well-Architected Score"
-          value="96 / 100"
-          change="+54 pts"
+          value={`${comparison.wellArchitectedScoreAfter} / 100`}
+          change={`+${comparison.wellArchitectedScoreAfter - comparison.wellArchitectedScoreBefore} pts`}
           trend="up"
-          subtitle="+240% throughput gain"
+          subtitle={comparison.efficiencyGain}
         />
       </div>
 

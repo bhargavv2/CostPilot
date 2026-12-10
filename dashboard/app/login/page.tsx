@@ -91,12 +91,11 @@ export default function LoginPage() {
     setSocialLoading(provider);
     setMessage(null);
 
-    if (!profile && oauthEnabled[provider]) {
-      await loginWithSocial(provider);
+    const outcome = await loginWithSocial(provider, profile);
+    if (outcome === "redirected") {
       return;
     }
 
-    await loginWithSocial(provider, profile);
     setSocialLoading(null);
     setShowGoogleChooser(false);
     router.push("/");

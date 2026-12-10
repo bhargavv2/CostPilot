@@ -21,9 +21,15 @@ interface SavingsTooltipProps {
   active?: boolean;
   payload?: Array<{ value: number; dataKey: string }>;
   label?: string;
+  metricLabel?: string;
 }
 
-const SavingsTooltip = ({ active, payload, label }: SavingsTooltipProps) => {
+const SavingsTooltip = ({
+  active,
+  payload,
+  label,
+  metricLabel = "Cumulative Savings",
+}: SavingsTooltipProps) => {
   if (!active || !payload || !payload.length) return null;
   const cumulative = payload.find((p) => p.dataKey === "cumulative")?.value || 0;
   return (
@@ -31,7 +37,7 @@ const SavingsTooltip = ({ active, payload, label }: SavingsTooltipProps) => {
       <p className="font-mono text-zinc-400 font-medium text-[10px] uppercase">{label}</p>
       <div className="mt-1 space-y-0.5">
         <p className="text-zinc-200 text-xs">
-          Cumulative Savings:{" "}
+          {metricLabel}:{" "}
           <span className="font-mono font-bold text-emerald-400 text-xs">
             ${cumulative.toFixed(2)}
           </span>
@@ -50,7 +56,13 @@ const SavingsTooltip = ({ active, payload, label }: SavingsTooltipProps) => {
   );
 };
 
-export function SavingsChart({ data }: { data: SavingsTrend[] }) {
+export function SavingsChart({
+  data,
+  metricLabel = "Cumulative Savings",
+}: {
+  data: SavingsTrend[];
+  metricLabel?: string;
+}) {
   return (
     <div className="w-full h-64 sm:h-72">
       <ResponsiveContainer width="100%" height="100%">
@@ -80,7 +92,7 @@ export function SavingsChart({ data }: { data: SavingsTrend[] }) {
             axisLine={false}
             tickFormatter={(val) => `$${val}`}
           />
-          <Tooltip content={<SavingsTooltip />} />
+          <Tooltip content={<SavingsTooltip metricLabel={metricLabel} />} />
           <Area
             type="monotone"
             dataKey="cumulative"

@@ -199,9 +199,69 @@ export interface User {
   azureDbConnected?: boolean;
 }
 
+export interface AwsInventoryItem {
+  id: string;
+  name: string;
+  resourceType: "EC2" | "EBS" | "EIP" | "NAT Gateway" | "RDS";
+  region: string;
+  state: string;
+  spec: string;
+  estMonthlyCost: number;
+  avgCpu?: number;
+  p95Cpu?: number;
+  isProtected?: boolean;
+}
+
+export interface AwsBillingBreakdown {
+  monthToDateSpend: number;
+  last30DaysSpend: number;
+  projectedMonthlySpend: number;
+  currency: string;
+  costExplorerAvailable: boolean;
+  costExplorerMessage?: string;
+  topServices: Array<{ service: string; amount: number }>;
+  dailySpend: Array<{ date: string; amount: number }>;
+}
+
+export interface LiveScanResult {
+  accountId: string;
+  callerArn: string;
+  scannedAt: string;
+  primaryRegion: string;
+  regionsScanned: string[];
+  billing: AwsBillingBreakdown;
+  inventorySummary: {
+    totalResources: number;
+    ec2Running: number;
+    ec2Stopped: number;
+    ebsTotal: number;
+    ebsUnattached: number;
+    eipTotal: number;
+    eipUnassociated: number;
+    natTotal: number;
+    rdsTotal: number;
+  };
+  inventory: AwsInventoryItem[];
+  stats: DashboardStats;
+  findings: Finding[];
+  prs: PRSummary[];
+  savingsByType: SavingsByType[];
+  savingsTrend: SavingsTrend[];
+  auditLogs: AuditLogEntry[];
+  architectureComparison: ArchitectureComparison;
+  trustedAdvisorChecks: TrustedAdvisorCheck[];
+  aiSummary: {
+    engine: "bedrock" | "gemini" | "rules";
+    model: string;
+    usedLlm: boolean;
+    note: string;
+  };
+}
+
 export interface AwsAccountConnection {
   accountId: string;
   accountName: string;
+  callerArn?: string;
   roleArn?: string;
   accessKeyId?: string;
   region: string;
@@ -211,6 +271,7 @@ export interface AwsAccountConnection {
   connectedAt: string;
   lastScanAt?: string;
   status: "connected" | "syncing" | "error";
+  liveScan?: LiveScanResult;
 }
 
 export interface TrustedAdvisorCheck {

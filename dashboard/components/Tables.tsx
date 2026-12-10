@@ -191,7 +191,14 @@ export function OverviewFindingsTable({ findings }: { findings: Finding[] }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-800/60">
-              {filteredFindings.slice(0, 6).map((finding) => (
+              {filteredFindings.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-8 px-4 text-center text-zinc-500">
+                    No waste findings detected.
+                  </td>
+                </tr>
+              ) : (
+                filteredFindings.slice(0, 6).map((finding) => (
                 <tr
                   key={finding.id}
                   onClick={() => setSelectedFinding(finding)}
@@ -236,7 +243,8 @@ export function OverviewFindingsTable({ findings }: { findings: Finding[] }) {
                     <ArrowRight className="w-3.5 h-3.5 inline" />
                   </td>
                 </tr>
-              ))}
+              ))
+              )}
             </tbody>
           </table>
         </div>

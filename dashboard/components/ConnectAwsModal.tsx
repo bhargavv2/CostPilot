@@ -1,9 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
-import { X, Cloud, CheckCircle2, Loader2, ChevronDown, ChevronRight } from "lucide-react";
+import React, { useState, useEffect } from "react";
+import { X, Cloud, CheckCircle2, Loader2, ChevronDown, ChevronRight, AlertCircle } from "lucide-react";
 import { useAuth } from "./AuthContext";
-import { AwsAccountConnection } from "@/lib/types";
 
 interface ConnectAwsModalProps {
   isOpen: boolean;
@@ -11,55 +10,103 @@ interface ConnectAwsModalProps {
 }
 
 export default function ConnectAwsModal({ isOpen, onClose }: ConnectAwsModalProps) {
-  const { awsConnection, saveAwsConnection } = useAuth();
+  const { awsConnection, connectAndScanAws } = useAuth();
 
-  const [accountId, setAccountId] = useState(awsConnection?.accountId || "");
-  const [accountName, setAccountName] = useState(awsConnection?.accountName || "");
-  const [authMethod, setAuthMethod] = useState<"role" | "keys">("role");
-  const [roleArn, setRoleArn] = useState(awsConnection?.roleArn || "");
-  const [accessKeyId, setAccessKeyId] = useState(awsConnection?.accessKeyId || "");
+  const [accountId, setAccountId] = useState("");
+  const [accountName, setAccountName] = useState("");
+  const [authMethod, setAuthMethod] = useState<"role" | "keys">("keys");
+  const [roleArn, setRoleArn] = useState("");
+  const [accessKeyId, setAccessKeyId] = useState("");
   const [secretAccessKey, setSecretAccessKey] = useState("");
-  const [region, setRegion] = useState(awsConnection?.region || "us-east-1");
-  const [aiEngine, setAiEngine] = useState<"bedrock" | "gemini">(awsConnection?.aiEngine || "bedrock");
-  const [azureDbUrl, setAzureDbUrl] = useState(awsConnection?.azureDbUrl || "");
+  const [region, setRegion] = useState("us-east-1");
+  const [aiEngine, setAiEngine] = useState<"bedrock" | "gemini">("bedrock");
+  const [azureDbUrl, setAzureDbUrl] = useState("");
   const [showAdvancedDb, setShowAdvancedDb] = useState(false);
 
   const [isTestingDb, setIsTestingDb] = useState(false);
-  const [dbStatus, setDbStatus] = useState<"idle" | "success">("idle");
+  const [dbStatus, setDbStatus] = useState<"idle" | "success" | "error">("idle");
+  const [dbMessage, setDbMessage] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setAccountId(
+      awsConnection?.accountId && awsConnection.accountId !== "128949014901"
+        ? awsConnection.accountId
+        : ""
+    );
+    setAccountName(awsConnection?.accountName || "");
+    setAuthMethod(awsConnection?.roleArn ? "role" : "keys");
+    setRoleArn(awsConnection?.roleArn || "");
+    setAccessKeyId("");
+    setSecretAccessKey("");
+    setRegion(awsConnection?.region || "us-east-1");
+    setAiEngine(awsConnection?.aiEngine || "bedrock");
+    setAzureDbUrl(awsConnection?.azureDbUrl || "");
+    setScanError(null);
+  }, [isOpen, awsConnection]);
 
   if (!isOpen) return null;
 
-  const handleTestAzureConnection = () => {
+  const handleTestAzureConnection = async () => {
     setIsTestingDb(true);
     setDbStatus("idle");
-    setTimeout(() => {
+    setDbMessage(null);
+    try {
+      const res = await fetch("/api/db/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ connectionString: azureDbUrl }),
+      });
+      const data = (await res.json()) as { ok?: boolean; latencyMs?: number; error?: string };
+      if (res.ok && data.ok) {
+        setDbStatus("success");
+        setDbMessage(`Verified (${data.latencyMs}ms)`);
+      } else {
+        setDbStatus("error");
+        setDbMessage(data.error || "Connection failed");
+      }
+    } catch {
+      setDbStatus("error");
+      setDbMessage("Could not reach connection tester.");
+    } finally {
       setIsTestingDb(false);
-      setDbStatus("success");
-    }, 600);
+    }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSaving(true);
+    setScanError(null);
 
-    setTimeout(() => {
-      const conn: AwsAccountConnection = {
-        accountId: accountId.trim() || "128949014901",
-        accountName: accountName.trim() || "AWS Production",
-        roleArn: authMethod === "role" ? roleArn.trim() || undefined : undefined,
-        accessKeyId: authMethod === "keys" ? accessKeyId.trim() || undefined : undefined,
+    if (authMethod === "keys" && (!accessKeyId.trim() || !secretAccessKey.trim())) {
+      setScanError("Enter both your AWS Access Key ID and Secret Access Key.");
+      return;
+    }
+    if (authMethod === "role" && !roleArn.trim()) {
+      setScanError("Enter your IAM Role ARN or switch to Access Keys.");
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      await connectAndScanAws({
+        authMethod,
+        accessKeyId: authMethod === "keys" ? accessKeyId.trim() : undefined,
+        secretAccessKey: authMethod === "keys" ? secretAccessKey.trim() : undefined,
+        roleArn: authMethod === "role" ? roleArn.trim() : undefined,
         region,
         aiEngine,
+        accountName: accountName.trim() || undefined,
         azureDbUrl: azureDbUrl.trim() || undefined,
-        connectedAt: new Date().toISOString(),
-        lastScanAt: new Date().toISOString(),
-        status: "connected",
-      };
-      saveAwsConnection(conn);
-      setIsSaving(false);
+      });
+      setSecretAccessKey("");
       onClose();
-    }, 800);
+    } catch (err: unknown) {
+      setScanError(err instanceof Error ? err.message : "Failed to connect to AWS.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -179,9 +226,12 @@ export default function ConnectAwsModal({ isOpen, onClose }: ConnectAwsModalProp
                 className="w-full glass-input bg-[#09090b]"
               >
                 <option value="us-east-1">us-east-1 (N. Virginia)</option>
+                <option value="us-east-2">us-east-2 (Ohio)</option>
                 <option value="us-west-2">us-west-2 (Oregon)</option>
-                <option value="eu-west-1">eu-west-1 (Ireland)</option>
                 <option value="ap-south-1">ap-south-1 (Mumbai)</option>
+                <option value="ap-southeast-1">ap-southeast-1 (Singapore)</option>
+                <option value="eu-west-1">eu-west-1 (Ireland)</option>
+                <option value="eu-central-1">eu-central-1 (Frankfurt)</option>
               </select>
             </div>
 
@@ -231,11 +281,16 @@ export default function ConnectAwsModal({ isOpen, onClose }: ConnectAwsModalProp
 
             {showAdvancedDb && (
               <div className="mt-3 p-3.5 rounded-xl bg-zinc-900/50 border border-zinc-800 space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] text-zinc-400">Connection String</span>
-                  {dbStatus === "success" && (
+                  {dbStatus === "success" && dbMessage && (
                     <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
-                      <CheckCircle2 className="w-3 h-3" /> Verified
+                      <CheckCircle2 className="w-3 h-3" /> {dbMessage}
+                    </span>
+                  )}
+                  {dbStatus === "error" && dbMessage && (
+                    <span className="text-[11px] text-rose-400 truncate max-w-[220px]">
+                      {dbMessage}
                     </span>
                   )}
                 </div>
@@ -260,6 +315,13 @@ export default function ConnectAwsModal({ isOpen, onClose }: ConnectAwsModalProp
             )}
           </div>
 
+          {scanError && (
+            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs text-rose-300 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+              <span>{scanError}</span>
+            </div>
+          )}
+
           {/* Actions */}
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-zinc-800/80">
             <button
@@ -275,7 +337,7 @@ export default function ConnectAwsModal({ isOpen, onClose }: ConnectAwsModalProp
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium text-zinc-900 bg-zinc-100 hover:bg-white transition-colors disabled:opacity-50"
             >
               {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-600" />}
-              <span>{isSaving ? "Connecting..." : "Connect & Scan"}</span>
+              <span>{isSaving ? "Scanning AWS..." : "Connect & Scan"}</span>
             </button>
           </div>
         </form>

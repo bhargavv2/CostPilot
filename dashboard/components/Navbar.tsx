@@ -251,7 +251,14 @@ export default function Navbar() {
         )}
       </header>
 
-      <ScanSimulatorModal isOpen={simulatorOpen} onClose={() => setSimulatorOpen(false)} />
+      <ScanSimulatorModal
+        isOpen={simulatorOpen}
+        onClose={() => setSimulatorOpen(false)}
+        onOpenConnect={() => {
+          setSimulatorOpen(false);
+          setConnectAwsOpen(true);
+        }}
+      />
       <ConnectAwsModal isOpen={connectAwsOpen} onClose={() => setConnectAwsOpen(false)} />
     </>
   );

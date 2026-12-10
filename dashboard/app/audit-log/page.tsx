@@ -8,15 +8,17 @@ import { DEMO_AUDIT_LOGS } from "@/lib/demo-data";
 import { formatDateTime, maskResourceId } from "@/lib/utils";
 
 export default function AuditLogPage() {
-  const { user, awsConnection } = useAuth();
+  const { user, awsConnection, liveScan, isSandboxMode } = useAuth();
   const [selectedLog, setSelectedLog] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedSeverity, setSelectedSeverity] = useState<string>("ALL");
 
   if (!user) return <GuestLandingGate />;
-  if (!awsConnection) return <EmptyStateOnboarding />;
+  if (!awsConnection || (!isSandboxMode && !liveScan)) return <EmptyStateOnboarding />;
 
-  const filteredLogs = DEMO_AUDIT_LOGS.filter((log) => {
+  const sourceLogs = isSandboxMode ? DEMO_AUDIT_LOGS : liveScan!.auditLogs;
+
+  const filteredLogs = sourceLogs.filter((log) => {
     const matchesSeverity = selectedSeverity === "ALL" || log.severity === selectedSeverity;
     const matchesSearch =
       searchQuery === "" ||
@@ -82,7 +84,10 @@ export default function AuditLogPage() {
       </div>
 
       <div className="border border-zinc-800/90 bg-[#111114] rounded-xl divide-y divide-zinc-800/60">
-        {filteredLogs.map((log) => {
+        {filteredLogs.length === 0 ? (
+          <p className="p-8 text-center text-xs text-zinc-500">No audit events found.</p>
+        ) : (
+          filteredLogs.map((log) => {
           const meta = getEventStyle(log.event_type);
           const Icon = meta.icon;
           const isExpanded = selectedLog === log.id;
@@ -127,7 +132,8 @@ export default function AuditLogPage() {
               )}
             </div>
           );
-        })}
+        })
+        )}
       </div>
     </div>
   );

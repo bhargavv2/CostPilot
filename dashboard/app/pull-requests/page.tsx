@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   GitMerge,
   ExternalLink,
@@ -20,15 +20,27 @@ import { PRSummary } from "@/lib/types";
 import { formatCurrency, maskResourceId } from "@/lib/utils";
 
 export default function PullRequestsPage() {
-  const { user, awsConnection } = useAuth();
-  const [prs, setPrs] = useState<PRSummary[]>(DEMO_PRS);
+  const { user, awsConnection, liveScan, isSandboxMode, updateLivePrStatus } = useAuth();
+  const [prs, setPrs] = useState<PRSummary[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [expandedPR, setExpandedPR] = useState<number | null>(101);
+  const [expandedPR, setExpandedPR] = useState<number | null>(null);
   const [mergingPR, setMergingPR] = useState<number | null>(null);
 
+  useEffect(() => {
+    if (isSandboxMode) {
+      setPrs(DEMO_PRS);
+      setExpandedPR(DEMO_PRS[0]?.pr_number ?? null);
+    } else if (liveScan) {
+      setPrs(liveScan.prs);
+      setExpandedPR(liveScan.prs[0]?.pr_number ?? null);
+    } else {
+      setPrs([]);
+    }
+  }, [isSandboxMode, liveScan]);
+
   if (!user) return <GuestLandingGate />;
-  if (!awsConnection) return <EmptyStateOnboarding />;
+  if (!awsConnection || (!isSandboxMode && !liveScan)) return <EmptyStateOnboarding />;
 
   const filteredPRs = prs.filter((pr) => {
     const matchesStatus = statusFilter === "ALL" || pr.pr_status === statusFilter;
@@ -58,8 +70,11 @@ export default function PullRequestsPage() {
             : p
         )
       );
+      if (!isSandboxMode) {
+        updateLivePrStatus(prNumber);
+      }
       setMergingPR(null);
-    }, 800);
+    }, 600);
   };
 
   return (
@@ -124,7 +139,12 @@ export default function PullRequestsPage() {
 
       {/* PR Cards */}
       <div className="space-y-3">
-        {filteredPRs.map((pr) => {
+        {filteredPRs.length === 0 ? (
+          <div className="p-8 border border-zinc-800/90 bg-[#111114] rounded-xl text-center text-xs text-zinc-500">
+            No pull requests match your filter.
+          </div>
+        ) : (
+          filteredPRs.map((pr) => {
           const isExpanded = expandedPR === pr.pr_number;
           const isMerging = mergingPR === pr.pr_number;
 
@@ -215,7 +235,8 @@ export default function PullRequestsPage() {
               )}
             </div>
           );
-        })}
+        })
+        )}
       </div>
     </div>
   );
