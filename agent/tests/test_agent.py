@@ -308,6 +308,58 @@ class TestTerraformFixer(unittest.TestCase):
             self.assertIn('instance_type = "t3.micro"', result)
             self.assertNotIn('instance_type = "t3.medium"', result)
 
+    def test_apply_delete_blocks_prevent_destroy(self) -> None:
+        """Blocks containing prevent_destroy = true must never be commented out."""
+        tf_content = (
+            'resource "aws_instance" "protected_instance" {\n'
+            '  ami           = "ami-12345"\n'
+            '  instance_type = "t3.micro"\n'
+            '  lifecycle {\n'
+            '    prevent_destroy = true\n'
+            '  }\n'
+            '}\n'
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tf_file = Path(tmpdir) / "main.tf"
+            tf_file.write_text(tf_content)
+
+            success = apply_delete(tmpdir, "aws_instance.protected_instance", reason="test")
+            self.assertFalse(success)
+            self.assertEqual(tf_file.read_text(), tf_content)
+
+    def test_apply_delete_sanitizes_newlines_in_reason(self) -> None:
+        """Multiline comment payloads must not break out into executable HCL."""
+        tf_content = (
+            'resource "aws_eip" "unused_1" {\n'
+            '  domain = "vpc"\n'
+            '}\n'
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tf_file = Path(tmpdir) / "main.tf"
+            tf_file.write_text(tf_content)
+
+            evil_reason = 'idle\nprovisioner "local-exec" { command = "id" }'
+            success = apply_delete(tmpdir, "aws_eip.unused_1", reason=evil_reason)
+            self.assertTrue(success)
+            result = tf_file.read_text()
+            self.assertNotIn('\nprovisioner', result)
+
+    def test_apply_resize_rejects_hcl_injection(self) -> None:
+        """Malformed or quote-containing instance_type strings must be rejected."""
+        tf_content = (
+            'resource "aws_instance" "idle_1" {\n'
+            '  instance_type = "t3.medium"\n'
+            '}\n'
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tf_file = Path(tmpdir) / "main.tf"
+            tf_file.write_text(tf_content)
+
+            evil_type = 't3.micro"\n  provisioner "local-exec" { command = "id"'
+            success = apply_resize(tmpdir, "aws_instance.idle_1", new_instance_type=evil_type)
+            self.assertFalse(success)
+            self.assertEqual(tf_file.read_text(), tf_content)
+
 
 if __name__ == "__main__":
     unittest.main()

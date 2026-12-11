@@ -34,6 +34,8 @@ ALLOWED_RESOURCE_TYPES: list[str] = [
     "aws_eip",
 ]
 
+INSTANCE_TYPE_PATTERN = re.compile(r"^[a-z][a-z0-9-]{0,12}\.[a-z0-9]{2,12}$")
+
 # ---------------------------------------------------------------------------
 # Block location
 # ---------------------------------------------------------------------------
@@ -162,13 +164,29 @@ def apply_delete(
 
     file_path, start, end = loc
     lines = Path(file_path).read_text().splitlines(keepends=True)
+    block_text = "".join(lines[start : end + 1]).lower()
+
+    # Defense-in-depth: block removal if HCL block declares prevent_destroy or protected tag
+    if "prevent_destroy" in block_text or re.search(r'protected\s*=\s*"?true"?', block_text):
+        logger.warning(
+            json.dumps(
+                {
+                    "event": "terraform_delete_blocked_protected_hcl",
+                    "tf_address": tf_address,
+                    "file": file_path,
+                }
+            )
+        )
+        return False
 
     # Keep a backup for revert
     backup = list(lines)
 
+    # Strip newlines from reason so untrusted text cannot break out of an HCL comment
+    safe_reason = reason.replace("\r", " ").replace("\n", " ").strip()[:200]
     timestamp = datetime.now(timezone.utc).isoformat()
     header = (
-        f"# [CostPilot] Removed {tf_address} — {reason} ({timestamp})\n"
+        f"# [CostPilot] Removed {tf_address} — {safe_reason} ({timestamp})\n"
     )
 
     new_lines: list[str] = []
@@ -214,6 +232,18 @@ def apply_resize(
     bool
         ``True`` if the substitution was made.
     """
+    if not INSTANCE_TYPE_PATTERN.match(new_instance_type):
+        logger.warning(
+            json.dumps(
+                {
+                    "event": "invalid_instance_type_rejected",
+                    "tf_address": tf_address,
+                    "new_instance_type": new_instance_type[:64],
+                }
+            )
+        )
+        return False
+
     loc = locate_resource_block(tf_dir, tf_address)
     if loc is None:
         return False

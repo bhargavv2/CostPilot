@@ -2,7 +2,30 @@
 
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { SessionProvider, signIn, signOut, useSession } from "next-auth/react";
-import { User, AwsAccountConnection, LiveScanResult } from "@/lib/types";
+import { User, AwsAccountConnection, LiveScanResult, AuditLogEntry, PRSummary } from "@/lib/types";
+
+export interface ArchitectureProposalRequest {
+  layer: string;
+  legacyService: string;
+  recommendedService: string;
+  legacyCost: number;
+  recommendedCost: number;
+  improvementSummary: string;
+  targetHcl?: string;
+  githubRepo?: string;
+  githubToken?: string;
+  githubBaseBranch?: string;
+}
+
+export interface ArchitectureProposalResponse {
+  ok: boolean;
+  githubCreated: boolean;
+  pr: PRSummary;
+  hclContent: string;
+  filePath: string;
+  securityChecks: Array<{ ruleId: string; name: string; passed: boolean; detail: string }>;
+  auditLogs: AuditLogEntry[];
+}
 
 export interface ActiveAwsCredentials {
   authMethod: "keys" | "role";
@@ -55,6 +78,10 @@ interface AuthContextType {
   logout: () => void;
   connectAndScanAws: (creds: ActiveAwsCredentials) => Promise<LiveScanResult>;
   runLiveScan: () => Promise<LiveScanResult>;
+  proposeArchitectureChange: (req: ArchitectureProposalRequest) => Promise<ArchitectureProposalResponse>;
+  appendAuditLog: (entry: AuditLogEntry) => void;
+  sandboxPrs: PRSummary[];
+  sandboxAuditLogs: AuditLogEntry[];
   updateLivePrStatus: (prNumber: number) => void;
   saveAwsConnection: (conn: AwsAccountConnection) => void;
   disconnectAws: () => void;
@@ -84,6 +111,8 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [awsConnection, setAwsConnection] = useState<AwsAccountConnection | null>(null);
   const [sessionCreds, setSessionCreds] = useState<ActiveAwsCredentials | null>(null);
+  const [sandboxPrs, setSandboxPrs] = useState<PRSummary[]>([]);
+  const [sandboxAuditLogs, setSandboxAuditLogs] = useState<AuditLogEntry[]>([]);
   const [isSandboxMode, setIsSandboxMode] = useState<boolean>(false);
   const [oauthEnabled, setOauthEnabled] = useState<OAuthAvailability>({
     google: false,
@@ -506,20 +535,104 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
     return executeScanWithCreds(sessionCreds);
   };
 
+  const appendAuditLog = (entry: AuditLogEntry) => {
+    if (isSandboxMode || !awsConnection?.liveScan) {
+      setSandboxAuditLogs((prev) => [entry, ...prev]);
+      return;
+    }
+    const updatedConn: AwsAccountConnection = {
+      ...awsConnection,
+      liveScan: {
+        ...awsConnection.liveScan,
+        auditLogs: [entry, ...awsConnection.liveScan.auditLogs],
+      },
+    };
+    saveAwsConnection(updatedConn);
+  };
+
+  const proposeArchitectureChange = async (
+    req: ArchitectureProposalRequest
+  ): Promise<ArchitectureProposalResponse> => {
+    const accountId = awsConnection?.accountId || "128949014901";
+    const region = awsConnection?.region || "us-east-1";
+
+    const res = await fetch("/api/terraform/propose", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        accountId,
+        region,
+        azureDbUrl: awsConnection?.azureDbUrl,
+        ...req,
+      }),
+    });
+
+    const data = (await res.json()) as Partial<ArchitectureProposalResponse> & {
+      ok?: boolean;
+      error?: string;
+      auditLog?: AuditLogEntry;
+    };
+
+    if (!res.ok || !data.ok || !data.pr || !data.hclContent || !data.filePath) {
+      if (data.auditLog) {
+        appendAuditLog(data.auditLog);
+      }
+      throw new Error(data.error || "Failed to generate Terraform pull request.");
+    }
+
+    const proposal = data as ArchitectureProposalResponse;
+
+    if (isSandboxMode || !awsConnection?.liveScan) {
+      setSandboxPrs((prev) => [proposal.pr, ...prev]);
+      setSandboxAuditLogs((prev) => [...proposal.auditLogs, ...prev]);
+    } else {
+      const updatedPrs = [proposal.pr, ...awsConnection.liveScan.prs];
+      const updatedConn: AwsAccountConnection = {
+        ...awsConnection,
+        liveScan: {
+          ...awsConnection.liveScan,
+          prs: updatedPrs,
+          auditLogs: [...proposal.auditLogs, ...awsConnection.liveScan.auditLogs],
+          stats: {
+            ...awsConnection.liveScan.stats,
+            prs_open: updatedPrs.filter((p) => p.pr_status === "open").length,
+          },
+        },
+      };
+      saveAwsConnection(updatedConn);
+    }
+
+    return proposal;
+  };
+
   const updateLivePrStatus = (prNumber: number) => {
+    const now = new Date().toISOString();
     if (!awsConnection?.liveScan) return;
+    const targetPr = awsConnection.liveScan.prs.find((p) => p.pr_number === prNumber);
     const updatedPrs = awsConnection.liveScan.prs.map((p) =>
       p.pr_number === prNumber
-        ? { ...p, pr_status: "merged" as const, merged_at: new Date().toISOString() }
+        ? { ...p, pr_status: "merged" as const, merged_at: now }
         : p
     );
     const mergedCount = updatedPrs.filter((p) => p.pr_status === "merged").length;
     const openCount = updatedPrs.filter((p) => p.pr_status === "open").length;
+    const mergeLog: AuditLogEntry = {
+      id: `audit-merge-${prNumber}-${Date.now()}`,
+      event_type: "github_pr_merged",
+      resource_id: targetPr?.resource_id || `pr-${prNumber}`,
+      resource_type: targetPr?.resource_type || null,
+      severity: "success",
+      actor: user?.email || "costpilot-reviewer",
+      summary: `Approved PR #${prNumber} (${targetPr?.title || "Terraform fix"}) — ready for GitHub Actions terraform apply`,
+      details: { prNumber, estimatedSavings: targetPr?.estimated_savings || 0 },
+      created_at: now,
+    };
     const updatedConn: AwsAccountConnection = {
       ...awsConnection,
       liveScan: {
         ...awsConnection.liveScan,
         prs: updatedPrs,
+        auditLogs: [mergeLog, ...awsConnection.liveScan.auditLogs],
         stats: {
           ...awsConnection.liveScan.stats,
           prs_open: openCount,
@@ -595,6 +708,10 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
         logout,
         connectAndScanAws,
         runLiveScan,
+        proposeArchitectureChange,
+        appendAuditLog,
+        sandboxPrs,
+        sandboxAuditLogs,
         updateLivePrStatus,
         saveAwsConnection,
         disconnectAws,

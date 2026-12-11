@@ -69,6 +69,40 @@ async function persistScanBestEffort(
         );
       }
     }
+
+    const arch = scan.architectureComparison;
+    await client.query(
+      `INSERT INTO well_architected_reviews (account_id, existing_budget_monthly, target_budget_monthly, monthly_savings, annual_savings, budget_reduction_percentage, efficiency_gain, score_before, score_after, architecture_components, target_terraform_hcl)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)`,
+      [
+        scan.accountId,
+        arch.existingBudgetMonthly,
+        arch.recommendedBudgetMonthly,
+        arch.monthlySavings,
+        arch.annualSavings,
+        arch.savingsPercentage,
+        arch.efficiencyGain,
+        arch.wellArchitectedScoreBefore,
+        arch.wellArchitectedScoreAfter,
+        JSON.stringify(arch.components),
+        arch.migrationTerraformHcl,
+      ]
+    );
+
+    for (const log of scan.auditLogs) {
+      await client.query(
+        `INSERT INTO audit_log (event_type, severity, actor, resource_id, summary, details)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
+        [
+          log.event_type,
+          log.severity,
+          log.actor,
+          log.resource_id,
+          log.summary,
+          JSON.stringify(log.details || {}),
+        ]
+      );
+    }
   } catch {
     // Best-effort optional persistence — never fail the live scan response
   } finally {
@@ -118,9 +152,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, scan });
   } catch (err: unknown) {
     if (err instanceof AwsScanError) {
-      return NextResponse.json({ ok: false, error: err.message }, { status: err.statusCode });
+      console.error(
+        JSON.stringify({ event: "aws_scan_rejected", status: err.statusCode, message: err.message })
+      );
+      return NextResponse.json(
+        { ok: false, code: "AWS_SCAN_ERROR", error: err.message },
+        { status: err.statusCode }
+      );
     }
     const message = err instanceof Error ? err.message : "Failed to scan AWS account";
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+    console.error(JSON.stringify({ event: "aws_scan_failed", status: 500, message }));
+    return NextResponse.json(
+      { ok: false, code: "INTERNAL_SCAN_ERROR", error: message },
+      { status: 500 }
+    );
   }
 }

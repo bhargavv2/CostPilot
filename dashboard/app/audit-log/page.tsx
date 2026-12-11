@@ -8,7 +8,7 @@ import { DEMO_AUDIT_LOGS } from "@/lib/demo-data";
 import { formatDateTime, maskResourceId } from "@/lib/utils";
 
 export default function AuditLogPage() {
-  const { user, awsConnection, liveScan, isSandboxMode } = useAuth();
+  const { user, awsConnection, liveScan, isSandboxMode, sandboxAuditLogs } = useAuth();
   const [selectedLog, setSelectedLog] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedSeverity, setSelectedSeverity] = useState<string>("ALL");
@@ -16,7 +16,9 @@ export default function AuditLogPage() {
   if (!user) return <GuestLandingGate />;
   if (!awsConnection || (!isSandboxMode && !liveScan)) return <EmptyStateOnboarding />;
 
-  const sourceLogs = isSandboxMode ? DEMO_AUDIT_LOGS : liveScan!.auditLogs;
+  const sourceLogs = isSandboxMode
+    ? [...sandboxAuditLogs, ...DEMO_AUDIT_LOGS]
+    : liveScan!.auditLogs;
 
   const filteredLogs = sourceLogs.filter((log) => {
     const matchesSeverity = selectedSeverity === "ALL" || log.severity === selectedSeverity;

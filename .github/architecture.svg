@@ -86,13 +86,13 @@
   <text x="834" y="376" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Syncs merged status to PostgreSQL</text>
 
   <!-- 4. NEXT.JS 14 DASHBOARD -->
-  <rect x="818" y="464" width="306" height="132" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1.2" />
-  <rect x="834" y="478" width="192" height="22" rx="5" fill="#21262d" stroke="#30363d" />
-  <text x="845" y="493" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600" fill="#c9d1d9">4. NEXT.JS 14 DASHBOARD</text>
-  <text x="834" y="520" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#f0f6fc">FinOps &amp; Redesign Portal</text>
-  <text x="834" y="540" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Google / GitHub / Email + Gmail reset</text>
-  <text x="834" y="558" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• AWS Plugin &amp; Azure DB onboarding</text>
-  <text x="834" y="576" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Well-Architected Studio (-58.5% budget)</text>
+  <rect x="818" y="464" width="306" height="132" rx="10" fill="#161b22" stroke="#58a6ff" stroke-width="1.2" />
+  <rect x="834" y="478" width="192" height="22" rx="5" fill="#132235" stroke="#58a6ff" />
+  <text x="845" y="493" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600" fill="#58a6ff">4. NEXT.JS 14 DASHBOARD</text>
+  <text x="834" y="520" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#f0f6fc">Multi-Tenant FinOps Portal</text>
+  <text x="834" y="540" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Live multi-region AWS &amp; Cost Explorer</text>
+  <text x="834" y="558" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Google / GitHub / Gmail reset + DB</text>
+  <text x="834" y="576" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">• Guardrailed Redesign -&gt; Terraform PR</text>
 
   <!-- ====================================================================== -->
   <!-- CONNECTORS & CLEAN NON-OVERLAPPING LABELS -->
@@ -100,7 +100,7 @@
 
   <!-- AWS -> Scanner -->
   <line x1="190" y1="190" x2="190" y2="238" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arrow)" />
-  <text x="200" y="219" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#8b949e">ec2:Describe*, CloudWatch</text>
+  <text x="200" y="219" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#8b949e">ec2:Describe*, CloudWatch, CostExplorer</text>
 
   <!-- Scanner -> DB -->
   <line x1="190" y1="372" x2="190" y2="426" stroke="#8b949e" stroke-width="1.5" marker-end="url(#arrow)" />
@@ -127,6 +127,11 @@
   <rect x="747" y="294" width="60" height="20" rx="4" fill="#0d1117" />
   <text x="777" y="308" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600" fill="#3fb950">Open PR</text>
 
+  <!-- Dashboard -> GitOps PR (Approved Architecture Change) -->
+  <line x1="971" y1="464" x2="971" y2="410" stroke="#3fb950" stroke-width="1.5" marker-end="url(#arrow-green)" />
+  <rect x="883" y="424" width="176" height="20" rx="4" fill="#0d1117" />
+  <text x="971" y="438" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600" fill="#3fb950">Approved Terraform PR</text>
+
   <!-- GitOps CI/CD -> AWS Apply -->
   <line x1="971" y1="246" x2="971" y2="198" stroke="#3fb950" stroke-width="1.6" marker-end="url(#arrow-green)" />
   <text x="959" y="220" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" font-weight="600" fill="#3fb950">Human Merge → terraform apply</text>
@@ -134,5 +139,5 @@
   <!-- DB -> Next.js Dashboard -->
   <path d="M 190 596 L 190 628 L 971 628 L 971 604" fill="none" stroke="#8b949e" stroke-width="1.4" marker-end="url(#arrow)" />
   <rect x="448" y="616" width="264" height="22" rx="4" fill="#0d1117" />
-  <text x="580" y="631" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#8b949e">Read-only queries &amp; telemetry</text>
+  <text x="580" y="631" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11" fill="#8b949e">Per-user queries, live scans &amp; audit logs</text>
 </svg>

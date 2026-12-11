@@ -20,7 +20,15 @@ import { PRSummary } from "@/lib/types";
 import { formatCurrency, maskResourceId } from "@/lib/utils";
 
 export default function PullRequestsPage() {
-  const { user, awsConnection, liveScan, isSandboxMode, updateLivePrStatus } = useAuth();
+  const {
+    user,
+    awsConnection,
+    liveScan,
+    isSandboxMode,
+    updateLivePrStatus,
+    sandboxPrs,
+    appendAuditLog,
+  } = useAuth();
   const [prs, setPrs] = useState<PRSummary[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -29,15 +37,16 @@ export default function PullRequestsPage() {
 
   useEffect(() => {
     if (isSandboxMode) {
-      setPrs(DEMO_PRS);
-      setExpandedPR(DEMO_PRS[0]?.pr_number ?? null);
+      const mergedList = [...sandboxPrs, ...DEMO_PRS];
+      setPrs(mergedList);
+      setExpandedPR(mergedList[0]?.pr_number ?? null);
     } else if (liveScan) {
       setPrs(liveScan.prs);
       setExpandedPR(liveScan.prs[0]?.pr_number ?? null);
     } else {
       setPrs([]);
     }
-  }, [isSandboxMode, liveScan]);
+  }, [isSandboxMode, liveScan, sandboxPrs]);
 
   if (!user) return <GuestLandingGate />;
   if (!awsConnection || (!isSandboxMode && !liveScan)) return <EmptyStateOnboarding />;
@@ -63,6 +72,7 @@ export default function PullRequestsPage() {
   const handleSimulateMerge = (prNumber: number) => {
     setMergingPR(prNumber);
     setTimeout(() => {
+      const targetPr = prs.find((p) => p.pr_number === prNumber);
       setPrs((prev) =>
         prev.map((p) =>
           p.pr_number === prNumber
@@ -72,6 +82,18 @@ export default function PullRequestsPage() {
       );
       if (!isSandboxMode) {
         updateLivePrStatus(prNumber);
+      } else {
+        appendAuditLog({
+          id: `audit-demo-merge-${prNumber}-${Date.now()}`,
+          event_type: "github_pr_merged",
+          resource_id: targetPr?.resource_id || `pr-${prNumber}`,
+          resource_type: targetPr?.resource_type || null,
+          severity: "success",
+          actor: user?.email || "demo-reviewer",
+          summary: `Simulated merge for PR #${prNumber} (${targetPr?.title || "Terraform fix"})`,
+          details: { prNumber, estimatedSavings: targetPr?.estimated_savings || 0 },
+          created_at: new Date().toISOString(),
+        });
       }
       setMergingPR(null);
     }, 600);

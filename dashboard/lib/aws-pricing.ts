@@ -103,9 +103,10 @@ export function estimateRdsMonthlyCost(
   multiAz: boolean
 ): number {
   const cleanClass = instanceClass.replace(/^db\./, "");
-  const compute = estimateEc2MonthlyCost(cleanClass, "running") * 1.45;
+  const compute = round2(estimateEc2MonthlyCost(cleanClass, "running") * 1.45);
   const storage = round2(Math.max(20, allocatedStorageGb) * 0.115);
-  return round2((compute + storage) * (multiAz ? 2 : 1));
+  const singleAz = round2(compute + storage);
+  return round2(singleAz * (multiAz ? 2 : 1));
 }
 
 export function round2(val: number): number {
