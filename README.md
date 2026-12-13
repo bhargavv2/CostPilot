@@ -51,17 +51,19 @@ costpilot/
 │   ├── schema.sql                     # Unified PostgreSQL & Azure Data Studio schema
 │   └── seed.sql                       # Historical FinOps audit & savings dataset
 ├── scanner/                           # Read-only AWS waste scanner & 15 unit tests
-├── agent/                             # AI redaction, guardrails, HCL fixer, PR bot & 16 unit tests
+├── agent/                             # AI redaction, guardrails, HCL fixer, PR bot & 20 unit tests
 ├── k8s/
-│   ├── manifests.yaml                 # Namespace, ConfigMap, Scanner & Agent CronJobs
+│   ├── manifests.yaml                 # Namespace, ConfigMap, HPA Web Deployment (3-50 pods), PDB, NetworkPolicy & CronJobs
 │   └── secrets.example.yaml
 ├── .github/
-│   ├── architecture.svg               # Architecture diagram displayed at top of README
+│   ├── architecture.svg               # Enterprise system architecture diagram displayed at top of README
 │   └── workflows/terraform-cicd.yml   # Plan on PR, apply on merge, sync DB status
 ├── dashboard/
-│   ├── app/                           # App Router pages (/, /login, /reset-password, /architecture, /findings, /pull-requests, /audit-log, /how-it-works)
-│   ├── components/                    # AuthContext, Onboarding, Cards, Charts, Tables, Badges, Modals
-│   └── lib/                           # Postgres pool, types, utilities & fallback dataset
+│   ├── middleware.ts                  # Edge security headers (CSP/HSTS) & distributed sliding-window DDoS rate limiter
+│   ├── app/                           # 8 UI routes + 7 API routes (/api/chat, /api/aws/scan, /api/terraform/propose, /api/health, auth, db)
+│   ├── components/                    # AuthContext, CostPilotChatbot, Onboarding, Cards, Charts, Tables, Modals
+│   ├── lib/                           # security.ts (AES-256-GCM/scrypt/pg.Pool), chatbot.ts (Gemini Free), auth-options.ts, aws-scanner.ts
+│   └── tests/verify.ts                # 19 automated tests (cost math, AES-GCM, scrypt, RBAC, SQLi, SSRF, DDoS, Gemini Chatbot)
 └── scripts/
     ├── dr-backup-restore.sh           # Encrypted Postgres & Terraform state DR backup/restore
     ├── setup-kind.sh                  # Local kind Kubernetes bootstrap
