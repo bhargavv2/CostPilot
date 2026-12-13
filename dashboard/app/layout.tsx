@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Navbar from "@/components/Navbar";
+import CostPilotChatbot from "@/components/CostPilotChatbot";
 import { DemoBanner } from "@/components/Onboarding";
 import { AuthProvider } from "@/components/AuthContext";
 import "./globals.css";
@@ -30,6 +31,7 @@ export default function RootLayout({
               <p className="text-zinc-600">Read-only scanning · Human-approved changes</p>
             </div>
           </footer>
+          <CostPilotChatbot />
         </AuthProvider>
       </body>
     </html>

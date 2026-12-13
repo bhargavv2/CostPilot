@@ -18,7 +18,7 @@
 | **Deterministic Fixer** | `agent/agent/terraform_fixer.py` | Python Regex/AST, Terraform CLI | LLM never emits HCL code. Fixer locates the exact resource block matching `tf_address`, applies the edit, runs `terraform fmt` + `validate` + `plan`, and reverts on any syntax failure. |
 | **Orchestration** | [k8s/manifests.yaml](k8s/manifests.yaml) | Kubernetes CronJobs (`kind`) | Runs Scanner (`0 */6 * * *`, 256Mi limit) and Agent (`0 1,7,13,19 * * *`, 512Mi limit + git clone initContainer) under strict resource quotas. |
 | **CI/CD Pipeline** | [.github/workflows/terraform-cicd.yml](.github/workflows/terraform-cicd.yml) | GitHub Actions | Runs `terraform validate` & `plan` on PRs, enforces human review on `main` for `terraform apply`, and updates PR status (`merged`/`closed`) in PostgreSQL. |
-| **Web Dashboard** | `dashboard/` | Next.js 14 App Router, Vercel | Multi-tenant FinOps workspace with Google/GitHub/Email auth, Gmail password reset (`/api/auth/send-reset-email`), AWS + Azure DB plugin modal, PR diff inspector, and Well-Architected Redesign Studio (`/architecture`). |
+| **Web Dashboard** | `dashboard/` | Next.js 14 App Router, Vercel | Multi-tenant FinOps workspace with Google/GitHub/Email auth, Gmail password reset (`/api/auth/send-reset-email`), AWS + Azure DB plugin modal, PR diff inspector, Well-Architected Redesign Studio (`/architecture`), and Simple-English **AWS Improvement Chatbot** (`/api/chat` backed by **Google Gemini Free API** + deterministic rules fallback). |
 
 ### Defense-in-Depth Security, 10k-User Scalability & Disaster Recovery
 

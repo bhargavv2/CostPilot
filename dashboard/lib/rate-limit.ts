@@ -4,7 +4,7 @@
  */
 
 export interface RateLimitPolicy {
-  tier: "auth_strict" | "compute_api" | "health_probe" | "api_default";
+  tier: "auth_strict" | "compute_api" | "chat_ai" | "health_probe" | "api_default";
   limit: number;
   windowMs: number;
 }
@@ -130,6 +130,10 @@ export function resolveRateLimitPolicy(pathname: string): RateLimitPolicy {
     pathname.startsWith("/api/terraform/propose")
   ) {
     return { tier: "compute_api", limit: 20, windowMs: 60_000 };
+  }
+
+  if (pathname.startsWith("/api/chat")) {
+    return { tier: "chat_ai", limit: 30, windowMs: 60_000 };
   }
 
   if (pathname === "/api/health") {
