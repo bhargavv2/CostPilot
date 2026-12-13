@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from "react";
 import { SessionProvider, signIn, signOut, useSession } from "next-auth/react";
+import { buildArchitectureChangeBundle } from "@/lib/terraform-security";
 import { User, AwsAccountConnection, LiveScanResult, AuditLogEntry, PRSummary } from "@/lib/types";
 
 export interface ArchitectureProposalRequest {
@@ -238,23 +239,40 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
   };
 
   const login = async (email: string, password?: string): Promise<boolean> => {
-    const pwKey = `costpilot_pw_${email.toLowerCase()}`;
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanPassword = password || "";
+    if (!cleanEmail || cleanPassword.length < 8) {
+      throw new Error("Enter your email and a password of at least 8 characters.");
+    }
+
+    const pwKey = `costpilot_pw_${cleanEmail}`;
     const storedHash = localStorage.getItem(pwKey);
-    if (password !== undefined && storedHash) {
-      const candidate = await hashPassword(password);
+    if (storedHash) {
+      const candidate = await hashPassword(cleanPassword);
       if (candidate !== storedHash) {
         throw new Error("Incorrect password. Use Forgot? if you need to reset it.");
       }
     }
 
-    const existingConn = loadSavedAwsForUser(email);
+    const authRes = await signIn("email-login", {
+      redirect: false,
+      email: cleanEmail,
+      password: cleanPassword,
+      mode: "signin",
+    });
+
+    if (authRes?.error) {
+      throw new Error(authRes.error);
+    }
+
+    const existingConn = loadSavedAwsForUser(cleanEmail);
     setAwsConnection(existingConn);
     setIsSandboxMode(false);
     localStorage.removeItem("costpilot_sandbox");
     const newUser: User = {
       id: `usr-${Date.now().toString().slice(-4)}`,
-      email,
-      name: email.split("@")[0].replace(".", " "),
+      email: cleanEmail,
+      name: cleanEmail.split("@")[0].replace(".", " "),
       role: "finops_lead",
       provider: "email",
       awsConnected: !!existingConn,
@@ -267,18 +285,35 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signup = async (email: string, password?: string, name?: string): Promise<boolean> => {
-    if (password) {
-      const hash = await hashPassword(password);
-      localStorage.setItem(`costpilot_pw_${email.toLowerCase()}`, hash);
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanPassword = password || "";
+    if (!cleanEmail || cleanPassword.length < 8) {
+      throw new Error("Password must be at least 8 characters.");
     }
+
+    const authRes = await signIn("email-login", {
+      redirect: false,
+      email: cleanEmail,
+      password: cleanPassword,
+      name: name || "",
+      mode: "signup",
+    });
+
+    if (authRes?.error) {
+      throw new Error(authRes.error);
+    }
+
+    const hash = await hashPassword(cleanPassword);
+    localStorage.setItem(`costpilot_pw_${cleanEmail}`, hash);
+
     setAwsConnection(null);
     setSessionCreds(null);
     setIsSandboxMode(false);
     localStorage.removeItem("costpilot_sandbox");
     const newUser: User = {
       id: `usr-${Date.now().toString().slice(-4)}`,
-      email,
-      name: name || email.split("@")[0],
+      email: cleanEmail,
+      name: name || cleanEmail.split("@")[0],
       role: "admin",
       provider: "email",
       awsConnected: false,
@@ -556,6 +591,32 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
     const accountId = awsConnection?.accountId || "128949014901";
     const region = awsConnection?.region || "us-east-1";
 
+    // In Sample Demo Mode, preview Terraform diff & security guardrails locally without requiring a server session
+    if (isSandboxMode || !awsConnection?.liveScan) {
+      const bundle = buildArchitectureChangeBundle({
+        accountId,
+        region,
+        layer: req.layer,
+        legacyService: req.legacyService,
+        recommendedService: req.recommendedService,
+        legacyCost: Number(req.legacyCost ?? 0),
+        recommendedCost: Number(req.recommendedCost ?? 0),
+        improvementSummary: req.improvementSummary || "AWS Well-Architected efficiency upgrade",
+        targetHcl: req.targetHcl,
+      });
+      setSandboxPrs((prev) => [bundle.pr, ...prev]);
+      setSandboxAuditLogs((prev) => [...bundle.auditLogs, ...prev]);
+      return {
+        ok: true,
+        githubCreated: false,
+        pr: bundle.pr,
+        hclContent: bundle.hclContent,
+        filePath: bundle.filePath,
+        securityChecks: bundle.securityChecks,
+        auditLogs: bundle.auditLogs,
+      };
+    }
+
     const res = await fetch("/api/terraform/propose", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -582,25 +643,20 @@ function AuthStateProvider({ children }: { children: React.ReactNode }) {
 
     const proposal = data as ArchitectureProposalResponse;
 
-    if (isSandboxMode || !awsConnection?.liveScan) {
-      setSandboxPrs((prev) => [proposal.pr, ...prev]);
-      setSandboxAuditLogs((prev) => [...proposal.auditLogs, ...prev]);
-    } else {
-      const updatedPrs = [proposal.pr, ...awsConnection.liveScan.prs];
-      const updatedConn: AwsAccountConnection = {
-        ...awsConnection,
-        liveScan: {
-          ...awsConnection.liveScan,
-          prs: updatedPrs,
-          auditLogs: [...proposal.auditLogs, ...awsConnection.liveScan.auditLogs],
-          stats: {
-            ...awsConnection.liveScan.stats,
-            prs_open: updatedPrs.filter((p) => p.pr_status === "open").length,
-          },
+    const updatedPrs = [proposal.pr, ...awsConnection.liveScan.prs];
+    const updatedConn: AwsAccountConnection = {
+      ...awsConnection,
+      liveScan: {
+        ...awsConnection.liveScan,
+        prs: updatedPrs,
+        auditLogs: [...proposal.auditLogs, ...awsConnection.liveScan.auditLogs],
+        stats: {
+          ...awsConnection.liveScan.stats,
+          prs_open: updatedPrs.filter((p) => p.pr_status === "open").length,
         },
-      };
-      saveAwsConnection(updatedConn);
-    }
+      },
+    };
+    saveAwsConnection(updatedConn);
 
     return proposal;
   };

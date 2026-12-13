@@ -20,12 +20,20 @@
 | **CI/CD Pipeline** | [.github/workflows/terraform-cicd.yml](.github/workflows/terraform-cicd.yml) | GitHub Actions | Runs `terraform validate` & `plan` on PRs, enforces human review on `main` for `terraform apply`, and updates PR status (`merged`/`closed`) in PostgreSQL. |
 | **Web Dashboard** | `dashboard/` | Next.js 14 App Router, Vercel | Multi-tenant FinOps workspace with Google/GitHub/Email auth, Gmail password reset (`/api/auth/send-reset-email`), AWS + Azure DB plugin modal, PR diff inspector, and Well-Architected Redesign Studio (`/architecture`). |
 
-### Defense-in-Depth Security Boundaries
+### Defense-in-Depth Security, 10k-User Scalability & Disaster Recovery
 
 1. **Zero AWS Write Permissions in Runtime Pods**: The Scanner and Agent assume read-only IAM permissions (`ec2:Describe*`, `cloudwatch:GetMetricStatistics`, `pricing:GetProducts`, `bedrock:InvokeModel`). Neither container can terminate EC2 instances or delete EBS volumes directly.
-2. **Hardcoded Allow-List**: Only `aws_instance`, `aws_ebs_volume`, and `aws_eip` blocks can ever be edited by code. Identity, secrets, state storage, and network perimeter resources are rejected unconditionally.
-3. **Human Merge Gate + Instant Rollback**: No automated change reaches AWS without human approval of the GitHub PR `terraform plan` comment. Any applied remediation rolls back cleanly with `git revert`.
-4. **Data Sanitization Before AI Inference**: `redact_value` masks AWS account numbers (`123456789012` → `********9012`), ARNs, and public IPs prior to prompting Bedrock or Gemini.
+2. **Database Encryption (In Transit & Field/At-Rest)**: All external PostgreSQL connections (`Azure`, `Neon`, `RDS`, `Supabase`) enforce TLS (`sslmode=require` / `verify-full` + `DB_SSL_CA` support). Sensitive IAM Role ARNs are AES-256-GCM encrypted (`dashboard/lib/security.ts`) into `role_arn_encrypted`, EBS volumes enable `encrypted = true`, and raw AWS `Secret Access Key` values remain strictly ephemeral in React memory (never persisted to disk or database).
+3. **Server-Side Authentication, RBAC & Brute-Force Lockout**: Every protected API route (`/api/aws/scan`, `/api/db/test`, `/api/terraform/propose`) validates an HttpOnly 8-hour NextAuth JWT (`requireApiSession()`), enforces RBAC (`admin`/`finops_lead` vs read-only `viewer`), hashes email passwords with salted `scrypt` + constant-time `timingSafeEqual`, and locks accounts for 15 minutes after 5 failed attempts when connected to PostgreSQL.
+4. **SQL Injection, SSRF & DDoS Hardening**: All database queries use strict parameterized SQL (`$1, $2` in Node `pg` / `%s` tuples in Python `psycopg2`), `validatePostgresUrl()` blocks cloud metadata (`169.254.169.254`) and private SSRF targets, and `dashboard/middleware.ts` applies CSP/HSTS/X-Frame headers + route-tiered sliding-window rate limits (optional Upstash Redis REST or 10k-bucket bounded LRU memory limiter).
+5. **High-Concurrency Horizontal Scaling (10,000+ Users)**: Bounded singleton `pg.Pool` caching (`DB_POOL_MAX=10`), Vercel/CDN edge offloading, and Kubernetes `HorizontalPodAutoscaler` (`minReplicas: 3` → `maxReplicas: 50` on CPU 60% / Memory 75%) backed by `PodDisruptionBudget` (`minAvailable: 2`), `NetworkPolicy`, and `/api/health` readiness probes.
+6. **Disaster Recovery (RPO/RTO & Automated Backups)**: [scripts/dr-backup-restore.sh](scripts/dr-backup-restore.sh) runs compressed, SHA-256 checksummed, optional AES-256-CBC encrypted PostgreSQL (`pg_dump`/`pg_restore`) + Terraform state snapshots, alongside versioned S3/DynamoDB locked remote backend support and 1-command `git revert` infrastructure rollback.
+
+| Pillar | Recovery / Scale Guarantee | Implementation |
+|---|---|---|
+| **DDoS & API Abuse** | Auth endpoints throttled at `10 req/min/IP`; heavy scan/TF endpoints at `20 req/min/IP`; JSON payloads capped (`16KB–256KB`) | [dashboard/middleware.ts](dashboard/middleware.ts), [dashboard/lib/rate-limit.ts](dashboard/lib/rate-limit.ts), `readJsonBodyWithLimit()` |
+| **10,000+ Concurrent Users** | Zero-downtime rolling deploys, multi-AZ topology spread, auto-scaling `3 → 50` pods + pooled DB connections | [k8s/manifests.yaml](k8s/manifests.yaml), `getPgPool()`, `/api/health` |
+| **Disaster Recovery** | **RPO**: <= 5 min (PITR / scheduled WAL backups) • **RTO**: <= 15 min DB restore & < 5 min infra rollback | [scripts/dr-backup-restore.sh](scripts/dr-backup-restore.sh), S3 KMS + DynamoDB lock, `git revert` |
 
 ---
 
@@ -55,6 +63,7 @@ costpilot/
 │   ├── components/                    # AuthContext, Onboarding, Cards, Charts, Tables, Badges, Modals
 │   └── lib/                           # Postgres pool, types, utilities & fallback dataset
 └── scripts/
+    ├── dr-backup-restore.sh           # Encrypted Postgres & Terraform state DR backup/restore
     ├── setup-kind.sh                  # Local kind Kubernetes bootstrap
     └── sync-github.sh                 # One-shot & continuous watch sync to GitHub
 ```

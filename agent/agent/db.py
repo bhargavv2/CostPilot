@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -20,9 +21,24 @@ from agent.config import Config
 logger = logging.getLogger(__name__)
 
 
+def _ssl_kwargs(dsn: str) -> dict[str, str]:
+    """Enforce TLS when connecting to remote managed PostgreSQL hosts."""
+    lower = dsn.lower()
+    kwargs: dict[str, str] = {}
+    root_cert = os.environ.get("DB_SSL_ROOT_CERT", "").strip()
+    if root_cert:
+        kwargs["sslmode"] = "verify-full"
+        kwargs["sslrootcert"] = root_cert
+    elif "sslmode=" not in lower and any(
+        h in lower for h in ("azure.com", "neon.tech", "rds.amazonaws.com", "supabase")
+    ):
+        kwargs["sslmode"] = "require"
+    return kwargs
+
+
 def _connect(config: Config) -> psycopg2.extensions.connection:
     """Return a new database connection from *config*."""
-    return psycopg2.connect(config.database_url)
+    return psycopg2.connect(config.database_url, **_ssl_kwargs(config.database_url))
 
 
 # ---------------------------------------------------------------------------

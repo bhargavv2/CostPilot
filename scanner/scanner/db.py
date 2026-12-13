@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import uuid
 from contextlib import contextmanager
 from decimal import Decimal
@@ -32,6 +33,21 @@ logger = logging.getLogger(__name__)
 _pool: Optional[psycopg2.pool.ThreadedConnectionPool] = None
 
 
+def _ssl_kwargs(dsn: str) -> dict[str, str]:
+    """Enforce TLS when connecting to remote managed PostgreSQL hosts."""
+    lower = dsn.lower()
+    kwargs: dict[str, str] = {}
+    root_cert = os.environ.get("DB_SSL_ROOT_CERT", "").strip()
+    if root_cert:
+        kwargs["sslmode"] = "verify-full"
+        kwargs["sslrootcert"] = root_cert
+    elif "sslmode=" not in lower and any(
+        h in lower for h in ("azure.com", "neon.tech", "rds.amazonaws.com", "supabase")
+    ):
+        kwargs["sslmode"] = "require"
+    return kwargs
+
+
 def init_pool(config: Config, minconn: int = 1, maxconn: int = 5) -> None:
     """Initialise the global connection pool.
 
@@ -44,7 +60,7 @@ def init_pool(config: Config, minconn: int = 1, maxconn: int = 5) -> None:
     if _pool is not None:
         return
     _pool = psycopg2.pool.ThreadedConnectionPool(
-        minconn, maxconn, dsn=config.database_url
+        minconn, maxconn, dsn=config.database_url, **_ssl_kwargs(config.database_url)
     )
     logger.info("Database connection pool initialised (min=%d, max=%d)", minconn, maxconn)
 

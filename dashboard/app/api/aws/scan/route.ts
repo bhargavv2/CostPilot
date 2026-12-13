@@ -1,55 +1,86 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Client } from "pg";
+import { ApiAuthError, requireApiSession } from "@/lib/auth-options";
 import { AwsScanError, executeLiveAwsScan } from "@/lib/aws-scanner";
+import {
+  encryptField,
+  getPgPool,
+  InvalidJsonError,
+  isValidAwsRegion,
+  PayloadTooLargeError,
+  readJsonBodyWithLimit,
+  validatePostgresUrl,
+} from "@/lib/security";
 import { LiveScanResult } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
+const migratedPools = new WeakSet<object>();
+
 async function persistScanBestEffort(
   dbUrl: string,
+  ownerEmail: string,
   accountName: string,
   roleArn: string | undefined,
   aiEngine: string,
   scan: LiveScanResult
 ): Promise<void> {
-  const needsSsl =
-    dbUrl.includes("azure.com") ||
-    dbUrl.includes("sslmode=require") ||
-    dbUrl.includes("neon.tech") ||
-    dbUrl.includes("supabase");
+  const urlCheck = validatePostgresUrl(dbUrl);
+  if (!urlCheck.valid || !urlCheck.sanitizedUrl) return;
 
-  const client = new Client({
-    connectionString: dbUrl,
-    connectionTimeoutMillis: 3000,
-    ...(needsSsl ? { ssl: { rejectUnauthorized: false } } : {}),
-  });
+  const pool = getPgPool(urlCheck.sanitizedUrl);
 
   try {
-    await client.connect();
-    await client.query(
-      `INSERT INTO accounts (account_id, account_name, role_arn, primary_region, ai_engine, azure_db_connected)
-       VALUES ($1, $2, $3, $4, $5, TRUE)
+    if (!migratedPools.has(pool)) {
+      await pool
+        .query(`
+          ALTER TABLE accounts ADD COLUMN IF NOT EXISTS owner_email VARCHAR(255);
+          ALTER TABLE accounts ADD COLUMN IF NOT EXISTS role_arn_encrypted TEXT;
+          ALTER TABLE scans ADD COLUMN IF NOT EXISTS owner_email VARCHAR(255);
+          ALTER TABLE well_architected_reviews ADD COLUMN IF NOT EXISTS owner_email VARCHAR(255);
+        `)
+        .catch(() => {});
+      migratedPools.add(pool);
+    }
+
+    const encryptedRoleArn = roleArn ? encryptField(roleArn) : null;
+    const maskedRoleLabel = roleArn
+      ? `${roleArn.slice(0, 13)}****${roleArn.slice(-8)}`
+      : null;
+
+    await pool.query(
+      `INSERT INTO accounts (account_id, account_name, role_arn, role_arn_encrypted, owner_email, primary_region, ai_engine, azure_db_connected)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE)
        ON CONFLICT (account_id) DO UPDATE SET
          account_name = EXCLUDED.account_name,
          role_arn = EXCLUDED.role_arn,
+         role_arn_encrypted = EXCLUDED.role_arn_encrypted,
+         owner_email = EXCLUDED.owner_email,
          primary_region = EXCLUDED.primary_region,
          ai_engine = EXCLUDED.ai_engine,
          updated_at = NOW()`,
-      [scan.accountId, accountName || `AWS #${scan.accountId}`, roleArn || null, scan.primaryRegion, aiEngine]
+      [
+        scan.accountId,
+        accountName || `AWS #${scan.accountId}`,
+        maskedRoleLabel,
+        encryptedRoleArn,
+        ownerEmail,
+        scan.primaryRegion,
+        aiEngine,
+      ]
     );
 
-    const scanRes = await client.query<{ id: string }>(
-      `INSERT INTO scans (account_id, completed_at, scanner_type, resources_scanned, findings_count, status)
-       VALUES ($1, NOW(), 'ec2_idle', $2, $3, 'completed')
+    const scanRes = await pool.query<{ id: string }>(
+      `INSERT INTO scans (account_id, owner_email, completed_at, scanner_type, resources_scanned, findings_count, status)
+       VALUES ($1, $2, NOW(), 'ec2_idle', $3, $4, 'completed')
        RETURNING id`,
-      [scan.accountId, scan.inventorySummary.totalResources, scan.findings.length]
+      [scan.accountId, ownerEmail, scan.inventorySummary.totalResources, scan.findings.length]
     );
     const scanId = scanRes.rows[0]?.id;
 
     if (scanId && scan.findings.length > 0) {
       for (const f of scan.findings.slice(0, 25)) {
-        await client.query(
+        await pool.query(
           `INSERT INTO findings (scan_id, account_id, resource_id, resource_type, resource_name, region, issue, metrics, tf_address, estimated_monthly_cost, is_protected, status)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12)`,
           [
@@ -71,11 +102,12 @@ async function persistScanBestEffort(
     }
 
     const arch = scan.architectureComparison;
-    await client.query(
-      `INSERT INTO well_architected_reviews (account_id, existing_budget_monthly, target_budget_monthly, monthly_savings, annual_savings, budget_reduction_percentage, efficiency_gain, score_before, score_after, architecture_components, target_terraform_hcl)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)`,
+    await pool.query(
+      `INSERT INTO well_architected_reviews (account_id, owner_email, existing_budget_monthly, target_budget_monthly, monthly_savings, annual_savings, budget_reduction_percentage, efficiency_gain, score_before, score_after, architecture_components, target_terraform_hcl)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12)`,
       [
         scan.accountId,
+        ownerEmail,
         arch.existingBudgetMonthly,
         arch.recommendedBudgetMonthly,
         arch.monthlySavings,
@@ -90,13 +122,13 @@ async function persistScanBestEffort(
     );
 
     for (const log of scan.auditLogs) {
-      await client.query(
+      await pool.query(
         `INSERT INTO audit_log (event_type, severity, actor, resource_id, summary, details)
          VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
         [
           log.event_type,
           log.severity,
-          log.actor,
+          ownerEmail,
           log.resource_id,
           log.summary,
           JSON.stringify(log.details || {}),
@@ -105,14 +137,13 @@ async function persistScanBestEffort(
     }
   } catch {
     // Best-effort optional persistence — never fail the live scan response
-  } finally {
-    await client.end().catch(() => {});
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as {
+    const session = await requireApiSession();
+    const body = await readJsonBodyWithLimit<{
       authMethod?: "keys" | "role";
       accessKeyId?: string;
       secretAccessKey?: string;
@@ -122,10 +153,17 @@ export async function POST(req: NextRequest) {
       aiEngine?: "bedrock" | "gemini";
       accountName?: string;
       azureDbUrl?: string;
-    };
+    }>(req, 65_536);
 
     const authMethod = body.authMethod === "role" ? "role" : "keys";
     const region = (body.region || "us-east-1").trim();
+    if (!isValidAwsRegion(region)) {
+      return NextResponse.json(
+        { ok: false, code: "INVALID_REGION", error: "Invalid primary AWS region format." },
+        { status: 400 }
+      );
+    }
+
     const aiEngine = body.aiEngine === "gemini" ? "gemini" : "bedrock";
 
     const scan = await executeLiveAwsScan({
@@ -142,6 +180,7 @@ export async function POST(req: NextRequest) {
     if (dbUrl.startsWith("postgres")) {
       await persistScanBestEffort(
         dbUrl,
+        session.email,
         body.accountName || "",
         authMethod === "role" ? body.roleArn : undefined,
         aiEngine,
@@ -151,6 +190,12 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ ok: true, scan });
   } catch (err: unknown) {
+    if (err instanceof ApiAuthError || err instanceof PayloadTooLargeError || err instanceof InvalidJsonError) {
+      return NextResponse.json(
+        { ok: false, code: "REQUEST_REJECTED", error: err.message },
+        { status: err.statusCode }
+      );
+    }
     if (err instanceof AwsScanError) {
       console.error(
         JSON.stringify({ event: "aws_scan_rejected", status: err.statusCode, message: err.message })

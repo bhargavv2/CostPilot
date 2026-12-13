@@ -1,4 +1,3 @@
-import { neon } from "@neondatabase/serverless";
 import {
   DEMO_AUDIT_LOGS,
   DEMO_FINDINGS,
@@ -9,6 +8,7 @@ import {
   DEMO_SCANS,
   DEMO_STATS,
 } from "./demo-data";
+import { getPgPool, validatePostgresUrl } from "./security";
 import {
   AuditLogEntry,
   DashboardStats,
@@ -28,25 +28,26 @@ export function isDemoMode(): boolean {
 }
 
 /**
- * Executes a SQL query using Neon serverless driver, or returns null if not connected
+ * Executes a parameterized SQL query using the bounded singleton pg Pool (Azure / Neon / RDS / Docker),
+ * or returns null if unconfigured or unavailable.
  */
 async function runQuery<T>(sql: string, params: unknown[] = []): Promise<T[] | null> {
-  const dbUrl = process.env.DATABASE_URL;
+  const dbUrl = (process.env.DATABASE_URL || "").trim();
   if (!dbUrl) return null;
 
+  const urlCheck = validatePostgresUrl(dbUrl, { allowPrivateHosts: true });
+  if (!urlCheck.valid || !urlCheck.sanitizedUrl) return null;
+
   try {
-    const sqlExec = neon(dbUrl);
-    const result = (await sqlExec(sql, params)) as T[];
-    return result;
+    const pool = getPgPool(urlCheck.sanitizedUrl);
+    const result = await pool.query(sql, params);
+    return result.rows as T[];
   } catch (err) {
     console.warn("Database query failed, falling back to demo data:", err);
     return null;
   }
 }
 
-/**
- * Fetch dashboard overview statistics
- */
 export async function getDashboardStats(): Promise<DashboardStats> {
   if (isDemoMode()) return DEMO_STATS;
 
@@ -91,9 +92,6 @@ export async function getDashboardStats(): Promise<DashboardStats> {
   return DEMO_STATS;
 }
 
-/**
- * Fetch all findings
- */
 export async function getFindings(): Promise<Finding[]> {
   if (isDemoMode()) return DEMO_FINDINGS;
 
@@ -104,14 +102,12 @@ export async function getFindings(): Promise<Finding[]> {
       is_protected, status, created_at, updated_at
     FROM findings
     ORDER BY created_at DESC
+    LIMIT 200
   `);
 
   return rows || DEMO_FINDINGS;
 }
 
-/**
- * Fetch pull requests summary
- */
 export async function getPullRequests(): Promise<PRSummary[]> {
   if (isDemoMode()) return DEMO_PRS;
 
@@ -144,6 +140,7 @@ export async function getPullRequests(): Promise<PRSummary[]> {
     JOIN findings f ON r.finding_id = f.id
     WHERE r.pr_number IS NOT NULL
     ORDER BY r.created_at DESC
+    LIMIT 100
   `);
 
   if (rows && rows.length > 0) {
@@ -152,7 +149,7 @@ export async function getPullRequests(): Promise<PRSummary[]> {
       pr_number: r.pr_number,
       title: `[CostPilot] ${r.action} ${r.resource_type}: ${r.resource_name || r.resource_id} — Save ~$${r.estimated_savings}/mo`,
       resource_id: r.resource_id,
-      resource_type: r.resource_type as any,
+      resource_type: r.resource_type as PRSummary["resource_type"],
       resource_name: r.resource_name || r.resource_id,
       service_team: "core-platform",
       action: r.action,
@@ -177,9 +174,6 @@ export async function getPullRequests(): Promise<PRSummary[]> {
   return DEMO_PRS;
 }
 
-/**
- * Fetch audit logs
- */
 export async function getAuditLogs(): Promise<AuditLogEntry[]> {
   if (isDemoMode()) return DEMO_AUDIT_LOGS;
 
@@ -193,9 +187,6 @@ export async function getAuditLogs(): Promise<AuditLogEntry[]> {
   return rows || DEMO_AUDIT_LOGS;
 }
 
-/**
- * Fetch scans
- */
 export async function getScans(): Promise<Scan[]> {
   if (isDemoMode()) return DEMO_SCANS;
 
@@ -206,25 +197,16 @@ export async function getScans(): Promise<Scan[]> {
   return rows || DEMO_SCANS;
 }
 
-/**
- * Fetch savings breakdown by resource type
- */
 export async function getSavingsByType(): Promise<SavingsByType[]> {
   if (isDemoMode()) return DEMO_SAVINGS_BY_TYPE;
   return DEMO_SAVINGS_BY_TYPE;
 }
 
-/**
- * Fetch savings breakdown by team
- */
 export async function getSavingsByTeam(): Promise<SavingsByTeam[]> {
   if (isDemoMode()) return DEMO_SAVINGS_BY_TEAM;
   return DEMO_SAVINGS_BY_TEAM;
 }
 
-/**
- * Fetch savings trend over time
- */
 export async function getSavingsTrend(): Promise<SavingsTrend[]> {
   if (isDemoMode()) return DEMO_SAVINGS_TREND;
   return DEMO_SAVINGS_TREND;

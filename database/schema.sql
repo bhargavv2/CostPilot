@@ -1,17 +1,36 @@
 -- =============================================================================
 -- CostPilot Unified Database Schema (PostgreSQL / Neon / Azure Data Studio)
--- Stores connected accounts, scan runs, findings, AI recommendations,
--- Well-Architected reviews, and an append-only audit log.
+-- Stores encrypted-ready multi-tenant user accounts, AWS connections, scan runs,
+-- findings, AI recommendations, Well-Architected reviews, and immutable audit log.
 -- =============================================================================
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+-- 0. Multi-Tenant Users & Role-Based Access Control (RBAC) --------------------
+CREATE TABLE IF NOT EXISTS users (
+    id                    UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
+    email                 VARCHAR(255) NOT NULL UNIQUE,
+    name                  VARCHAR(128) NOT NULL,
+    -- Stored strictly as salted scrypt$16384$8$1$<salt>$<hash> (never plaintext)
+    password_hash         TEXT,
+    role                  VARCHAR(32)  NOT NULL DEFAULT 'finops_lead'
+                          CHECK (role IN ('admin', 'finops_lead', 'viewer')),
+    provider              VARCHAR(32)  NOT NULL DEFAULT 'email',
+    failed_login_attempts INT          NOT NULL DEFAULT 0,
+    locked_until          TIMESTAMPTZ,
+    created_at            TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at            TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
 
 -- 1. Connected AWS Accounts & Integration Config ------------------------------
 CREATE TABLE IF NOT EXISTS accounts (
     id                 UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
     account_id         VARCHAR(32)  NOT NULL UNIQUE,
+    owner_email        VARCHAR(255),
     account_name       VARCHAR(128) NOT NULL,
+    -- Masked label for UI display; full ARN stored AES-256-GCM encrypted in role_arn_encrypted
     role_arn           VARCHAR(256),
+    role_arn_encrypted TEXT,
     primary_region     VARCHAR(32)  NOT NULL DEFAULT 'us-east-1',
     ai_engine          VARCHAR(32)  NOT NULL DEFAULT 'bedrock',
     azure_db_connected BOOLEAN      DEFAULT TRUE,
@@ -23,6 +42,7 @@ CREATE TABLE IF NOT EXISTS accounts (
 CREATE TABLE IF NOT EXISTS scans (
     id                UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
     account_id        VARCHAR(32)  REFERENCES accounts(account_id) ON DELETE SET NULL,
+    owner_email       VARCHAR(255),
     started_at        TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
     completed_at      TIMESTAMPTZ,
     scanner_type      VARCHAR(50)  NOT NULL,
@@ -79,6 +99,7 @@ CREATE TABLE IF NOT EXISTS recommendations (
 CREATE TABLE IF NOT EXISTS well_architected_reviews (
     id                          UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
     account_id                  VARCHAR(32),
+    owner_email                 VARCHAR(255),
     existing_budget_monthly     NUMERIC(10,2) NOT NULL,
     target_budget_monthly       NUMERIC(10,2) NOT NULL,
     monthly_savings             NUMERIC(10,2) NOT NULL,
@@ -97,7 +118,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
     id                UUID         PRIMARY KEY DEFAULT gen_random_uuid(),
     event_type        VARCHAR(64)  NOT NULL,
     severity          VARCHAR(16)  NOT NULL DEFAULT 'info',
-    actor             VARCHAR(64),
+    actor             VARCHAR(255),
     resource_id       VARCHAR(255),
     finding_id        UUID         REFERENCES findings(id) ON DELETE SET NULL,
     recommendation_id UUID         REFERENCES recommendations(id) ON DELETE SET NULL,
@@ -106,7 +127,10 @@ CREATE TABLE IF NOT EXISTS audit_log (
     created_at        TIMESTAMPTZ  DEFAULT NOW()
 );
 
--- Indexes for analytical queries ----------------------------------------------
+-- Indexes for high-concurrency analytical & multi-tenant queries --------------
+CREATE INDEX IF NOT EXISTS idx_users_email                ON users(email);
+CREATE INDEX IF NOT EXISTS idx_accounts_owner_email       ON accounts(owner_email);
+CREATE INDEX IF NOT EXISTS idx_scans_owner_email          ON scans(owner_email);
 CREATE INDEX IF NOT EXISTS idx_findings_status            ON findings(status);
 CREATE INDEX IF NOT EXISTS idx_findings_scan_id           ON findings(scan_id);
 CREATE INDEX IF NOT EXISTS idx_recommendations_finding_id ON recommendations(finding_id);
@@ -115,17 +139,17 @@ CREATE INDEX IF NOT EXISTS idx_audit_log_event_type       ON audit_log(event_typ
 CREATE INDEX IF NOT EXISTS idx_audit_log_created_at       ON audit_log(created_at);
 
 -- Read-only role for dashboard & Azure Data Studio reporting ------------------
+-- NOTE: In production, rotate this role's password immediately via:
+--   ALTER ROLE costpilot_dashboard WITH PASSWORD '<strong-random-password>';
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'costpilot_dashboard') THEN
-        CREATE ROLE costpilot_dashboard WITH LOGIN PASSWORD 'changeme_dashboard';
+        CREATE ROLE costpilot_dashboard WITH LOGIN PASSWORD 'changeme_dashboard_rotate_in_prod';
     END IF;
 END
 $$;
 
 GRANT CONNECT ON DATABASE costpilot TO costpilot_dashboard;
 GRANT USAGE   ON SCHEMA public      TO costpilot_dashboard;
-GRANT SELECT  ON ALL TABLES IN SCHEMA public TO costpilot_dashboard;
-
-ALTER DEFAULT PRIVILEGES IN SCHEMA public
-    GRANT SELECT ON TABLES TO costpilot_dashboard;
+GRANT SELECT  ON accounts, scans, findings, recommendations, well_architected_reviews, audit_log TO costpilot_dashboard;
+-- Note: users.password_hash is intentionally excluded from costpilot_dashboard reporting role.

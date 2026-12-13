@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import { signResetToken } from "@/lib/reset-token";
+import {
+  escapeHtml,
+  InvalidJsonError,
+  isValidEmail,
+  PayloadTooLargeError,
+  readJsonBodyWithLimit,
+} from "@/lib/security";
 
 export const runtime = "nodejs";
 
@@ -19,20 +26,24 @@ function resolveBaseOrigin(req: NextRequest): string {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as { email?: string; token?: string };
-    const email = (body.email || "").trim();
+    const body = await readJsonBodyWithLimit<{ email?: string }>(req, 16_384);
+    const email = (body.email || "").trim().toLowerCase();
 
-    if (!email) {
-      return NextResponse.json({ error: "Email address is required." }, { status: 400 });
+    if (!isValidEmail(email)) {
+      return NextResponse.json(
+        { success: false, error: "Please enter a valid email address." },
+        { status: 400 }
+      );
     }
 
-    // Generate cryptographically signed stateless token (works on any device/browser)
     const signedToken = signResetToken(email);
     const origin = resolveBaseOrigin(req);
     const resetPath = `/reset-password?token=${encodeURIComponent(
       signedToken
     )}&email=${encodeURIComponent(email)}`;
     const resetUrl = `${origin}${resetPath}`;
+    const safeEmailHtml = escapeHtml(email);
+    const safeResetUrlHtml = escapeHtml(resetUrl);
 
     const gmailUser = (process.env.GMAIL_USER || "").trim();
     const gmailAppPassword = (process.env.GMAIL_APP_PASSWORD || "").replace(/\s+/g, "");
@@ -61,13 +72,13 @@ export async function POST(req: NextRequest) {
                 Reset your password
               </h2>
               <p style="font-size: 14px; line-height: 1.6; color: #d4d4d8; margin: 0 0 16px 0;">
-                We received a request to reset the password for <strong style="color: #ffffff;">${email}</strong>.
+                We received a request to reset the password for <strong style="color: #ffffff;">${safeEmailHtml}</strong>.
               </p>
               <p style="font-size: 13px; line-height: 1.5; color: #a1a1aa; margin: 0 0 24px 0;">
                 Click the button below to choose a new password. This link expires in 60 minutes.
               </p>
               <p style="margin: 0 0 24px 0;">
-                <a href="${resetUrl}" target="_blank" style="display: inline-block; background-color: #f4f4f5; color: #09090b; font-size: 13px; font-weight: 600; text-decoration: none; padding: 11px 22px; border-radius: 8px;">
+                <a href="${safeResetUrlHtml}" target="_blank" style="display: inline-block; background-color: #f4f4f5; color: #09090b; font-size: 13px; font-weight: 600; text-decoration: none; padding: 11px 22px; border-radius: 8px;">
                   Reset Password
                 </a>
               </p>
@@ -75,7 +86,7 @@ export async function POST(req: NextRequest) {
                 Or copy this URL into your browser:
               </p>
               <p style="font-size: 11px; font-family: monospace; color: #a1a1aa; word-break: break-all; background-color: #09090b; padding: 10px; border-radius: 8px; border: 1px solid #27272a; margin: 0;">
-                ${resetUrl}
+                ${safeResetUrlHtml}
               </p>
             </td>
           </tr>
@@ -88,7 +99,7 @@ export async function POST(req: NextRequest) {
 
     const textContent = `Reset your CostPilot password for ${email}:\n\n${resetUrl}\n\nThis link expires in 60 minutes.`;
 
-    // Option 1: Gmail SMTP (port 465 SSL for reliable serverless delivery)
+    // Option 1: Gmail SMTP (port 465 SSL) — NEVER return reset tokens in the HTTP response body
     if (gmailUser && gmailAppPassword) {
       const transporter = nodemailer.createTransport({
         host: "smtp.gmail.com",
@@ -113,14 +124,11 @@ export async function POST(req: NextRequest) {
         delivered: true,
         provider: "gmail",
         recipient: email,
-        token: signedToken,
-        resetLink: resetPath,
-        resetUrl,
         gmailInboxUrl: "https://mail.google.com/mail/u/0/#search/CostPilot",
       });
     }
 
-    // Option 2: Optional Resend HTTP email API
+    // Option 2: Resend HTTP email API — NEVER return reset tokens in the HTTP response body
     if (resendApiKey) {
       const resendRes = await fetch("https://api.resend.com/emails", {
         method: "POST",
@@ -147,14 +155,24 @@ export async function POST(req: NextRequest) {
         delivered: true,
         provider: "resend",
         recipient: email,
-        token: signedToken,
-        resetLink: resetPath,
-        resetUrl,
         gmailInboxUrl: "https://mail.google.com",
       });
     }
 
-    // Neither Gmail SMTP nor Resend is configured yet
+    // In production, never expose reset tokens over HTTP when SMTP is unconfigured
+    if (process.env.NODE_ENV === "production") {
+      return NextResponse.json(
+        {
+          success: false,
+          delivered: false,
+          error:
+            "Email delivery service is not configured. Add GMAIL_USER and GMAIL_APP_PASSWORD in Vercel Environment Variables.",
+        },
+        { status: 503 }
+      );
+    }
+
+    // Local development preview fallback
     return NextResponse.json({
       success: true,
       delivered: false,
@@ -162,11 +180,13 @@ export async function POST(req: NextRequest) {
       recipient: email,
       token: signedToken,
       resetLink: resetPath,
-      resetUrl,
       gmailInboxUrl: "https://mail.google.com",
-      note: "Add GMAIL_USER and GMAIL_APP_PASSWORD in Vercel Environment Variables to send real password reset emails.",
+      note: "Local dev preview: add GMAIL_USER and GMAIL_APP_PASSWORD to dispatch real reset emails.",
     });
   } catch (err: unknown) {
+    if (err instanceof PayloadTooLargeError || err instanceof InvalidJsonError) {
+      return NextResponse.json({ success: false, error: err.message }, { status: err.statusCode });
+    }
     const message = err instanceof Error ? err.message : "Failed to send reset email.";
     console.error("Error sending reset email:", message);
     return NextResponse.json(

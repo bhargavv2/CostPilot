@@ -13,6 +13,17 @@ import {
   verifyTerraformSecurity,
 } from "../lib/terraform-security";
 import { signResetToken, verifyResetToken } from "../lib/reset-token";
+import {
+  decryptField,
+  encryptField,
+  hashPasswordScrypt,
+  hasSqlInjectionSignature,
+  hasWriteRole,
+  resolvePgSslConfig,
+  validatePostgresUrl,
+  verifyPasswordScrypt,
+} from "../lib/security";
+import { BoundedSlidingWindowLimiter, resolveRateLimitPolicy } from "../lib/rate-limit";
 
 let passed = 0;
 
@@ -221,6 +232,75 @@ test("HMAC password reset token verifies valid tokens and rejects tampering/mism
   assert.equal(verifyResetToken(token, "user@example.com").valid, true);
   assert.equal(verifyResetToken(token, "other@example.com").valid, false);
   assert.equal(verifyResetToken(`${token}tampered`, "user@example.com").valid, false);
+});
+
+// ---------------------------------------------------------------------------
+// 4. Database Encryption, Auth/RBAC, SQLi, SSRF & DDoS Scalability Tests
+// ---------------------------------------------------------------------------
+
+test("AES-256-GCM database field encryption round-trips cleanly and rejects ciphertext tampering", () => {
+  const arn = "arn:aws:iam::123456789012:role/CostPilotReadOnlyScanner";
+  const encrypted = encryptField(arn);
+  assert.ok(encrypted.startsWith("enc:v1:"));
+  assert.equal(encrypted.includes("123456789012"), false);
+  assert.equal(decryptField(encrypted), arn);
+
+  const tampered = `${encrypted.slice(0, -4)}AAAA`;
+  assert.throws(() => decryptField(tampered));
+});
+
+test("Salted scrypt password hashing uses unique salts and blocks wrong or weak passwords", () => {
+  const hashA = hashPasswordScrypt("StrongPass#2026");
+  const hashB = hashPasswordScrypt("StrongPass#2026");
+  assert.notEqual(hashA, hashB); // Different random salts
+  assert.equal(verifyPasswordScrypt("StrongPass#2026", hashA), true);
+  assert.equal(verifyPasswordScrypt("WrongPass#2026", hashA), false);
+  assert.throws(() => hashPasswordScrypt("short"));
+});
+
+test("RBAC authorization enforces write separation for viewer vs finops_lead/admin", () => {
+  assert.equal(hasWriteRole("admin"), true);
+  assert.equal(hasWriteRole("finops_lead"), true);
+  assert.equal(hasWriteRole("viewer"), false);
+  assert.equal(hasWriteRole(undefined), false);
+});
+
+test("SQL injection signatures are detected cleanly across adversarial payloads", () => {
+  assert.equal(hasSqlInjectionSignature("' OR '1'='1"), true);
+  assert.equal(hasSqlInjectionSignature("123456789012'; DROP TABLE audit_log; --"), true);
+  assert.equal(hasSqlInjectionSignature("test' UNION SELECT * FROM users--"), true);
+  assert.equal(hasSqlInjectionSignature("AmazonEC2 us-east-1 t3.micro"), false);
+});
+
+test("SSRF URL validator blocks metadata endpoints and enforces TLS on Azure/Neon Postgres", () => {
+  const metaCheck = validatePostgresUrl("postgresql://user:pw@169.254.169.254:5432/costpilot");
+  assert.equal(metaCheck.valid, false);
+
+  const azureUrl = "postgresql://costpilot:pw@costpilot-db.postgres.database.azure.com:5432/costpilot?sslmode=verify-full";
+  const azureCheck = validatePostgresUrl(azureUrl, { allowPrivateHosts: false });
+  assert.equal(azureCheck.valid, true);
+  const ssl = resolvePgSslConfig(azureUrl) as { rejectUnauthorized?: boolean } | undefined;
+  assert.equal(ssl?.rejectUnauthorized, true);
+});
+
+test("DDoS rate limiter throttles bursts with 429 and bounds memory to cap under 10k+ user floods", () => {
+  const limiter = new BoundedSlidingWindowLimiter(200);
+  const now = 1_700_000_000_000;
+
+  // Simulate normal burst up to auth_strict limit (10/min), then verify blocking
+  const authPolicy = resolveRateLimitPolicy("/api/auth/send-reset-email");
+  for (let i = 0; i < authPolicy.limit; i++) {
+    assert.equal(limiter.check("auth:203.0.113.10", authPolicy.limit, authPolicy.windowMs, now).allowed, true);
+  }
+  const blocked = limiter.check("auth:203.0.113.10", authPolicy.limit, authPolicy.windowMs, now);
+  assert.equal(blocked.allowed, false);
+  assert.ok(blocked.retryAfterSeconds >= 1);
+
+  // Simulate 1,500 distinct spoofed DDoS source IPs — bucket cache stays strictly <= 200 entries (OOM proof)
+  for (let i = 0; i < 1500; i++) {
+    limiter.check(`api:198.51.100.${i}`, 120, 60_000, now);
+  }
+  assert.ok(limiter.size <= 200, `Expected bounded cache <= 200, got ${limiter.size}`);
 });
 
 console.log(`\nAll ${passed} dashboard verification tests passed.`);

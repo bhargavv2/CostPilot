@@ -360,6 +360,41 @@ class TestTerraformFixer(unittest.TestCase):
             self.assertFalse(success)
             self.assertEqual(tf_file.read_text(), tf_content)
 
+    def test_sql_injection_rejected_by_locator_and_parameterized_db(self) -> None:
+        """Malicious SQL injection payloads in tf_address or PR metadata cannot bypass queries or AST locator."""
+        from agent.db import _ssl_kwargs, update_recommendation_pr
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            (Path(tmpdir) / "main.tf").write_text(
+                'resource "aws_instance" "idle_1" {\n  instance_type = "t3.micro"\n}\n'
+            )
+            sqli_addr = "aws_instance.idle_1'; DROP TABLE findings; --"
+            self.assertIsNone(locate_resource_block(tmpdir, sqli_addr))
+
+        # Verify remote PostgreSQL URLs enforce TLS
+        ssl_cfg = _ssl_kwargs("postgresql://user:pass@costpilot.postgres.database.azure.com:5432/costpilot")
+        self.assertEqual(ssl_cfg.get("sslmode"), "require")
+
+        # Verify DB layer passes values strictly as parameterized %s tuple bindings
+        mock_cursor = MagicMock()
+        mock_conn = MagicMock()
+        mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
+        with patch("agent.db._connect", return_value=mock_conn):
+            import uuid
+
+            evil_url = "https://github.com/org/repo/pull/1'; DROP TABLE recommendations; --"
+            update_recommendation_pr(
+                _make_test_config(),
+                uuid.uuid4(),
+                pr_url=evil_url,
+                pr_number=42,
+                pr_status="open",
+            )
+            executed_sql, params = mock_cursor.execute.call_args[0]
+            self.assertNotIn("DROP TABLE", executed_sql)
+            self.assertIn("%s", executed_sql)
+            self.assertEqual(params[0], evil_url)
+
 
 if __name__ == "__main__":
     unittest.main()

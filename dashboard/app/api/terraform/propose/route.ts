@@ -1,5 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Client } from "pg";
+import { ApiAuthError, requireApiSession } from "@/lib/auth-options";
+import {
+  getPgPool,
+  hasSqlInjectionSignature,
+  InvalidJsonError,
+  PayloadTooLargeError,
+  readJsonBodyWithLimit,
+  validatePostgresUrl,
+} from "@/lib/security";
 import { buildArchitectureChangeBundle } from "@/lib/terraform-security";
 import { AuditLogEntry } from "@/lib/types";
 
@@ -50,7 +58,6 @@ async function openGithubPullRequest(params: {
     throw new Error(`Failed creating branch ${params.branchName}: ${errText}`);
   }
 
-  // Check if file already exists on branch so PUT includes sha when updating
   let existingFileSha: string | undefined;
   const getFileRes = await fetch(
     `${apiBase}/contents/${params.filePath}?ref=${encodeURIComponent(params.branchName)}`,
@@ -95,23 +102,13 @@ async function openGithubPullRequest(params: {
 }
 
 async function persistAuditLogsBestEffort(dbUrl: string, logs: AuditLogEntry[]): Promise<void> {
-  if (!dbUrl.startsWith("postgres") || logs.length === 0) return;
-  const needsSsl =
-    dbUrl.includes("azure.com") ||
-    dbUrl.includes("sslmode=require") ||
-    dbUrl.includes("neon.tech") ||
-    dbUrl.includes("supabase");
+  const urlCheck = dbUrl ? validatePostgresUrl(dbUrl) : { valid: false };
+  if (!urlCheck.valid || !urlCheck.sanitizedUrl || logs.length === 0) return;
 
-  const client = new Client({
-    connectionString: dbUrl,
-    connectionTimeoutMillis: 3000,
-    ...(needsSsl ? { ssl: { rejectUnauthorized: false } } : {}),
-  });
-
+  const pool = getPgPool(urlCheck.sanitizedUrl);
   try {
-    await client.connect();
     for (const log of logs) {
-      await client.query(
+      await pool.query(
         `INSERT INTO audit_log (event_type, severity, actor, resource_id, summary, details)
          VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
         [
@@ -126,14 +123,13 @@ async function persistAuditLogsBestEffort(dbUrl: string, logs: AuditLogEntry[]):
     }
   } catch {
     // Non-blocking audit persistence
-  } finally {
-    await client.end().catch(() => {});
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as {
+    const session = await requireApiSession({ requireWrite: true });
+    const body = await readJsonBodyWithLimit<{
       accountId?: string;
       region?: string;
       layer?: string;
@@ -148,7 +144,7 @@ export async function POST(req: NextRequest) {
       githubRepo?: string;
       githubToken?: string;
       githubBaseBranch?: string;
-    };
+    }>(req, 131_072);
 
     if (!body.accountId || !body.region || !body.layer || !body.legacyService || !body.recommendedService) {
       return NextResponse.json(
@@ -156,6 +152,24 @@ export async function POST(req: NextRequest) {
           ok: false,
           code: "INVALID_REQUEST",
           error: "Missing required architecture change details (accountId, region, layer, legacyService, recommendedService).",
+        },
+        { status: 400 }
+      );
+    }
+
+    const suspiciousFields = [
+      body.accountId,
+      body.region,
+      body.layer,
+      body.legacyService,
+      body.recommendedService,
+    ];
+    if (suspiciousFields.some((v) => hasSqlInjectionSignature(v || ""))) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "INVALID_INPUT_PATTERN",
+          error: "Rejected potentially unsafe input pattern.",
         },
         { status: 400 }
       );
@@ -174,6 +188,11 @@ export async function POST(req: NextRequest) {
       isProtected: Boolean(body.isProtected),
     });
 
+    bundle.auditLogs = bundle.auditLogs.map((entry) => ({
+      ...entry,
+      actor: `${session.email} (${session.role})`,
+    }));
+
     let githubCreated = false;
     const repo = (body.githubRepo || process.env.GITHUB_REPO || "").trim();
     const token = (body.githubToken || process.env.GITHUB_TOKEN || "").trim();
@@ -191,6 +210,7 @@ export async function POST(req: NextRequest) {
         body: [
           `## CostPilot Well-Architected Redesign`,
           ``,
+          `- **Requested By:** \`${session.email}\` (\`${session.role}\`)`,
           `- **AWS Account:** \`#${body.accountId}\` (\`${body.region}\`)`,
           `- **Layer:** ${body.layer}`,
           `- **Current Setup:** ${body.legacyService} ($${Number(body.legacyCost ?? 0).toFixed(2)}/mo)`,
@@ -213,7 +233,7 @@ export async function POST(req: NextRequest) {
         resource_id: bundle.pr.resource_id,
         resource_type: bundle.pr.resource_type,
         severity: "success",
-        actor: "costpilot-github-bot",
+        actor: `${session.email} (${session.role})`,
         summary: `Opened live GitHub PR #${gh.prNumber} on ${repo} (${bundle.filePath})`,
         details: { repo, prNumber: gh.prNumber, prUrl: gh.prUrl, branch: bundle.branchName },
         created_at: new Date().toISOString(),
@@ -233,6 +253,12 @@ export async function POST(req: NextRequest) {
       auditLogs: bundle.auditLogs,
     });
   } catch (err: unknown) {
+    if (err instanceof ApiAuthError || err instanceof PayloadTooLargeError || err instanceof InvalidJsonError) {
+      return NextResponse.json(
+        { ok: false, code: "REQUEST_REJECTED", error: err.message },
+        { status: err.statusCode }
+      );
+    }
     const typed = err as Error & {
       code?: string;
       securityChecks?: unknown;

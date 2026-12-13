@@ -3,7 +3,8 @@
 # -----------------------------------------------------------------------------
 # Unified HCL configuration combining Terraform/AWS provider pins, backend
 # state configuration, input variables, deliberately wasteful demo resources
-# (carrying the `tf_address` tag contract), and resource outputs.
+# (carrying the `tf_address` tag contract, EBS encryption, and IMDSv2 hardening),
+# and resource outputs.
 # -----------------------------------------------------------------------------
 
 terraform {
@@ -20,13 +21,16 @@ terraform {
     path = "terraform.tfstate"
   }
 
-  # For remote S3 state in shared environments, replace local backend above with:
+  # Production Disaster Recovery (DR) & Team Locking Backend:
+  # Replace the local backend above with S3 (versioned + KMS encrypted + Cross-Region Replicated)
+  # and DynamoDB state locking before multi-operator production applies:
   # backend "s3" {
-  #   bucket         = "my-costpilot-tfstate"
+  #   bucket         = "my-costpilot-tfstate-primary"
   #   key            = "costpilot/terraform.tfstate"
   #   region         = "us-east-1"
   #   encrypt        = true
-  #   dynamodb_table = "terraform-locks"
+  #   kms_key_id     = "alias/costpilot-tfstate-kms"
+  #   dynamodb_table = "costpilot-terraform-locks"
   # }
 }
 
@@ -106,6 +110,11 @@ resource "aws_instance" "idle_1" {
   ami           = data.aws_ami.amazon_linux_2.id
   instance_type = "t3.micro"
 
+  metadata_options {
+    http_endpoint = "enabled"
+    http_tokens   = "required"
+  }
+
   tags = merge(local.common_tags, {
     Name       = "${var.project_name}-idle-1"
     tf_address = "aws_instance.idle_1"
@@ -117,6 +126,11 @@ resource "aws_instance" "idle_2" {
   ami           = data.aws_ami.amazon_linux_2.id
   instance_type = "t3.micro"
 
+  metadata_options {
+    http_endpoint = "enabled"
+    http_tokens   = "required"
+  }
+
   tags = merge(local.common_tags, {
     Name       = "${var.project_name}-idle-2"
     tf_address = "aws_instance.idle_2"
@@ -124,12 +138,13 @@ resource "aws_instance" "idle_2" {
   })
 }
 
-# ---- Unattached EBS Volumes ------------------------------------------------
+# ---- Unattached EBS Volumes (Encrypted at Rest) ----------------------------
 
 resource "aws_ebs_volume" "unattached_1" {
   availability_zone = "${var.aws_region}a"
   size              = 10
   type              = "gp3"
+  encrypted         = true
 
   tags = merge(local.common_tags, {
     Name       = "${var.project_name}-unattached-vol-1"
@@ -142,6 +157,7 @@ resource "aws_ebs_volume" "unattached_2" {
   availability_zone = "${var.aws_region}a"
   size              = 20
   type              = "gp3"
+  encrypted         = true
 
   tags = merge(local.common_tags, {
     Name       = "${var.project_name}-unattached-vol-2"
@@ -154,6 +170,7 @@ resource "aws_ebs_volume" "unattached_3" {
   availability_zone = "${var.aws_region}a"
   size              = 50
   type              = "gp3"
+  encrypted         = true
 
   tags = merge(local.common_tags, {
     Name       = "${var.project_name}-unattached-vol-3"
@@ -189,6 +206,11 @@ resource "aws_eip" "unused_eip_2" {
 resource "aws_instance" "protected_instance" {
   ami           = data.aws_ami.amazon_linux_2.id
   instance_type = "t3.micro"
+
+  metadata_options {
+    http_endpoint = "enabled"
+    http_tokens   = "required"
+  }
 
   tags = merge(local.common_tags, {
     Name       = "${var.project_name}-protected"
