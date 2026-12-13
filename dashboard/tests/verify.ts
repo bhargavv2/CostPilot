@@ -26,6 +26,7 @@ import {
 import { BoundedSlidingWindowLimiter, resolveRateLimitPolicy } from "../lib/rate-limit";
 import {
   buildChatbotContext,
+  clearChatbotCache,
   evaluateChatbotQuestion,
   redactChatbotText,
   runCostPilotChatbot,
@@ -452,6 +453,8 @@ async function runAsyncChatbotTests(): Promise<void> {
       );
     }) as typeof fetch;
 
+    clearChatbotCache();
+
     try {
       const geminiRes = await runCostPilotChatbot({
         question: "How can I lower my AWS costs cleanly?",
@@ -462,17 +465,30 @@ async function runAsyncChatbotTests(): Promise<void> {
       assert.equal(geminiRes.usedLiveGemini, true);
       assert.equal(geminiRes.provider, "gemini-free");
       assert.ok(geminiRes.answer.includes("Terraform PR"));
+      assert.equal(callCount, 1);
 
-      // Second call: raw CLI termination command is automatically stripped/replaced with safe Terraform guidance
+      // Repeat identical question hits bounded LRU cache without extra upstream calls
+      const cachedRes = await runCostPilotChatbot({
+        question: "How can I lower my AWS costs cleanly?",
+        context: demoCtx,
+        geminiApiKey: "AIzaSyFreeTestKey123",
+      });
+      assert.equal(cachedRes.cached, true);
+      assert.equal(cachedRes.answer, geminiRes.answer);
+      assert.equal(callCount, 1);
+
+      // Second upstream call: raw CLI termination command is automatically stripped/replaced with safe Terraform guidance
       const sanitizedRes = await runCostPilotChatbot({
         question: "How do I clean up my idle EC2 instances?",
         context: demoCtx,
         geminiApiKey: "AIzaSyFreeTestKey123",
       });
+      assert.equal(callCount, 2);
       assert.equal(sanitizedRes.answer.includes("aws ec2 terminate-instances"), false);
       assert.ok(sanitizedRes.answer.includes("Terraform"));
     } finally {
       globalThis.fetch = originalFetch;
+      clearChatbotCache();
     }
   });
 

@@ -7,9 +7,9 @@ import {
   Maximize2,
   MessageSquare,
   Minimize2,
-  RotateCcw,
   Send,
   Sparkles,
+  Trash2,
   X,
 } from "lucide-react";
 import { useAuth } from "./AuthContext";
@@ -27,12 +27,9 @@ interface ChatMessage {
   provider?: string;
 }
 
-/**
- * Renders lightweight inline markdown (**bold** and `code`) safely as React nodes without raw HTML.
- */
+/** Renders lightweight inline markdown (**bold** and `code`) safely without raw HTML. */
 function renderInlineFormatting(text: string): React.ReactNode[] {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
-  return parts.map((segment, index) => {
+  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((segment, index) => {
     if (segment.startsWith("**") && segment.endsWith("**") && segment.length > 4) {
       return (
         <strong key={index} className="font-semibold text-zinc-100">
@@ -52,6 +49,82 @@ function renderInlineFormatting(text: string): React.ReactNode[] {
     }
     return <React.Fragment key={index}>{segment}</React.Fragment>;
   });
+}
+
+function FormattedChatBody({
+  text,
+  isStreaming = false,
+}: {
+  text: string;
+  isStreaming?: boolean;
+}) {
+  return (
+    <div className="rounded-2xl rounded-tl-sm bg-zinc-900/80 border border-zinc-800/90 px-3.5 py-3 text-zinc-200 leading-relaxed space-y-1.5 w-full">
+      {text.split("\n").map((line, idx) =>
+        line.startsWith("- ") ? (
+          <p
+            key={idx}
+            className="pl-3.5 relative before:content-['•'] before:absolute before:left-0 before:text-emerald-400"
+          >
+            {renderInlineFormatting(line.slice(2))}
+          </p>
+        ) : (
+          <p key={idx}>{renderInlineFormatting(line)}</p>
+        )
+      )}
+      {isStreaming && (
+        <span className="inline-block w-1.5 h-3.5 bg-emerald-400 align-middle animate-pulse ml-0.5" />
+      )}
+    </div>
+  );
+}
+
+function ChatMessageBubble({
+  msg,
+  isCopied,
+  onCopy,
+}: {
+  msg: ChatMessage;
+  isCopied: boolean;
+  onCopy: (id: string, text: string) => void;
+}) {
+  if (msg.role === "user") {
+    return (
+      <div className="flex flex-col items-end">
+        <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-zinc-100 text-zinc-900 px-3.5 py-2.5 text-xs font-medium leading-relaxed shadow-sm">
+          {msg.text}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col items-start">
+      <div className="w-full max-w-[94%] space-y-1.5">
+        <FormattedChatBody text={msg.text} />
+        <div className="flex items-center justify-between px-1 text-[10px] text-zinc-500">
+          <span>{msg.provider || "CostPilot Advisor"}</span>
+          <button
+            type="button"
+            onClick={() => onCopy(msg.id, msg.text)}
+            className="inline-flex items-center gap-1 hover:text-zinc-300 transition-colors"
+          >
+            {isCopied ? (
+              <>
+                <Check className="w-3 h-3 text-emerald-400" />
+                <span className="text-emerald-400">Copied</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3 h-3" />
+                <span>Copy</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export default function CostPilotChatbot() {
@@ -75,17 +148,12 @@ export default function CostPilotChatbot() {
     [liveScan, isSandboxMode]
   );
 
-  // Restore user-scoped session chat history across page navigation
+  // Restore scoped chat history across route changes
   useEffect(() => {
     if (!user?.email) return;
     try {
       const raw = sessionStorage.getItem(`costpilot_chat_${user.email.toLowerCase()}`);
-      if (raw) {
-        const parsed = JSON.parse(raw) as ChatMessage[];
-        if (Array.isArray(parsed)) setMessages(parsed);
-      } else {
-        setMessages([]);
-      }
+      setMessages(raw ? (JSON.parse(raw) as ChatMessage[]) : []);
     } catch {
       setMessages([]);
     }
@@ -99,11 +167,10 @@ export default function CostPilotChatbot() {
         JSON.stringify(messages.slice(-20))
       );
     } catch {
-      // Ignore storage quota errors
+      // Ignore storage quota limits
     }
   }, [messages, user?.email]);
 
-  // Keep latest question and streamed answer cleanly visible above the prompt bar
   useEffect(() => {
     if (!isOpen) return;
     bottomAnchorRef.current?.scrollIntoView({
@@ -112,16 +179,13 @@ export default function CostPilotChatbot() {
     });
   }, [messages.length, isThinking, streamingText, isOpen]);
 
-  // Clean up streaming timer on unmount
   useEffect(() => {
     return () => {
       if (streamTimerRef.current) clearInterval(streamTimerRef.current);
     };
   }, []);
 
-  if (!user) {
-    return null;
-  }
+  if (!user) return null;
 
   const welcomeMessage: ChatMessage = {
     id: "welcome",
@@ -129,22 +193,18 @@ export default function CostPilotChatbot() {
     provider: awsContext.mode === "live" ? "Live AWS" : awsContext.mode === "demo" ? "Sample Data" : "Advisor",
     text: awsContext.connected
       ? [
-          `Hi! I analyze **${awsContext.accountLabel}** and give simple steps to lower your AWS bill and strengthen your architecture.`,
-          `- Current monthly spend: **$${awsContext.monthlySpend.toFixed(2)}/mo** -> target **~$${awsContext.recommendedSpend.toFixed(2)}/mo** (**-${awsContext.savingsPercentage}%**).`,
-          "Ask any question below — every answer stays focused on practical improvements.",
+          `Hi! I analyze **${awsContext.accountLabel}** to help lower your AWS bill and strengthen your architecture.`,
+          `- Current spend: **$${awsContext.monthlySpend.toFixed(2)}/mo** -> target **~$${awsContext.recommendedSpend.toFixed(2)}/mo** (**-${awsContext.savingsPercentage}%**).`,
+          "Ask a question below — every response focuses on practical AWS improvements.",
         ].join("\n")
-      : [
-          "Hi! Ask me about lowering EC2, EBS, RDS, or networking costs, or connect your read-only AWS account anytime to analyze your live setup.",
-        ].join("\n"),
+      : "Hi! Ask me about lowering EC2, EBS, RDS, or networking costs, designing cost-efficient AWS expansions, or connect read-only AWS keys anytime.",
   };
 
   const visibleMessages = messages.length > 0 ? messages : [welcomeMessage];
+  const isBusy = isThinking || streamingText !== null;
 
   const streamAnswerToChat = (fullAnswer: string, providerLabel: string) => {
-    if (streamTimerRef.current) {
-      clearInterval(streamTimerRef.current);
-      streamTimerRef.current = null;
-    }
+    if (streamTimerRef.current) clearInterval(streamTimerRef.current);
 
     const tokens = fullAnswer.split(/(\s+)/);
     let cursor = 0;
@@ -155,31 +215,23 @@ export default function CostPilotChatbot() {
 
     streamTimerRef.current = setInterval(() => {
       cursor = Math.min(tokens.length, cursor + step);
-      const partial = tokens.slice(0, cursor).join("");
-      setStreamingText(partial);
+      setStreamingText(tokens.slice(0, cursor).join(""));
 
       if (cursor >= tokens.length) {
-        if (streamTimerRef.current) {
-          clearInterval(streamTimerRef.current);
-          streamTimerRef.current = null;
-        }
+        if (streamTimerRef.current) clearInterval(streamTimerRef.current);
+        streamTimerRef.current = null;
         setStreamingText(null);
         setStreamingMeta(undefined);
         setMessages((prev) => [
           ...prev,
-          {
-            id: `bot-${Date.now()}`,
-            role: "assistant",
-            text: fullAnswer,
-            provider: providerLabel,
-          },
+          { id: `bot-${Date.now()}`, role: "assistant", text: fullAnswer, provider: providerLabel },
         ]);
         inputRef.current?.focus();
       }
-    }, 18);
+    }, 16);
   };
 
-  const handleClear = () => {
+  const handleClearChat = () => {
     if (streamTimerRef.current) {
       clearInterval(streamTimerRef.current);
       streamTimerRef.current = null;
@@ -188,6 +240,7 @@ export default function CostPilotChatbot() {
     setStreamingText(null);
     setStreamingMeta(undefined);
     setMessages([]);
+    setInput("");
     setFollowUpPrompts(DEFAULT_CHAT_PROMPTS);
     if (user?.email) {
       try {
@@ -196,6 +249,7 @@ export default function CostPilotChatbot() {
         // Ignore
       }
     }
+    inputRef.current?.focus();
   };
 
   const handleCopy = async (id: string, text: string) => {
@@ -210,19 +264,14 @@ export default function CostPilotChatbot() {
 
   const handleSend = async (rawText: string) => {
     const question = rawText.trim();
-    if (!question || isThinking || streamingText !== null) return;
+    if (!question || isBusy) return;
 
     const existingTurns: ChatTurn[] = messages.slice(-6).map((m) => ({
       role: m.role,
       text: m.text,
     }));
 
-    const userMsg: ChatMessage = {
-      id: `usr-${Date.now()}`,
-      role: "user",
-      text: question,
-    };
-
+    const userMsg: ChatMessage = { id: `usr-${Date.now()}`, role: "user", text: question };
     setMessages((prev) => (prev.length > 0 ? [...prev, userMsg] : [welcomeMessage, userMsg]));
     setInput("");
     setIsThinking(true);
@@ -231,14 +280,9 @@ export default function CostPilotChatbot() {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          question,
-          context: awsContext,
-          history: existingTurns,
-        }),
+        body: JSON.stringify({ question, context: awsContext, history: existingTurns }),
       });
 
-      // Unauthenticated Demo visitors fall back seamlessly to local AWS advisor rules
       if (res.status === 401) {
         const localRes = await runCostPilotChatbot({
           question,
@@ -312,7 +356,7 @@ export default function CostPilotChatbot() {
             expanded ? "w-[94vw] sm:w-[560px] h-[680px]" : "w-[94vw] sm:w-[430px] h-[590px]"
           } max-h-[84vh] flex flex-col rounded-2xl border border-zinc-800 bg-[#111114] shadow-2xl overflow-hidden transition-all duration-200 animate-fade-in`}
         >
-          {/* Header */}
+          {/* Header with explicit Clear Chat action */}
           <div className="px-4 py-3 border-b border-zinc-800 bg-[#09090b] flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-7 h-7 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center shrink-0">
@@ -330,17 +374,17 @@ export default function CostPilotChatbot() {
               </div>
             </div>
 
-            <div className="flex items-center gap-1">
-              {messages.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleClear}
-                  title="New chat"
-                  className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900 transition-colors"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                </button>
-              )}
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={handleClearChat}
+                disabled={messages.length === 0 && !isBusy}
+                aria-label="Clear chat"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-zinc-800 bg-zinc-900/70 hover:bg-zinc-800 text-[11px] font-medium text-zinc-300 hover:text-zinc-100 transition-colors disabled:opacity-40"
+              >
+                <Trash2 className="w-3 h-3" />
+                <span>Clear chat</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setExpanded((v) => !v)}
@@ -367,58 +411,14 @@ export default function CostPilotChatbot() {
           {/* Scrollable ChatGPT-style Conversation Viewport */}
           <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4 text-xs">
             {visibleMessages.map((msg) => (
-              <div
+              <ChatMessageBubble
                 key={msg.id}
-                className={`flex flex-col ${
-                  msg.role === "user" ? "items-end" : "items-start"
-                }`}
-              >
-                {msg.role === "user" ? (
-                  <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-zinc-100 text-zinc-900 px-3.5 py-2.5 text-xs font-medium leading-relaxed shadow-sm">
-                    {msg.text}
-                  </div>
-                ) : (
-                  <div className="w-full max-w-[94%] space-y-1.5">
-                    <div className="rounded-2xl rounded-tl-sm bg-zinc-900/80 border border-zinc-800/90 px-3.5 py-3 text-zinc-200 leading-relaxed space-y-1.5">
-                      {msg.text.split("\n").map((line, idx) =>
-                        line.startsWith("- ") ? (
-                          <p
-                            key={idx}
-                            className="pl-3.5 relative before:content-['•'] before:absolute before:left-0 before:text-emerald-400"
-                          >
-                            {renderInlineFormatting(line.slice(2))}
-                          </p>
-                        ) : (
-                          <p key={idx}>{renderInlineFormatting(line)}</p>
-                        )
-                      )}
-                    </div>
-                    <div className="flex items-center justify-between px-1 text-[10px] text-zinc-500">
-                      <span>{msg.provider || "CostPilot Advisor"}</span>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopy(msg.id, msg.text)}
-                        className="inline-flex items-center gap-1 hover:text-zinc-300 transition-colors"
-                      >
-                        {copiedId === msg.id ? (
-                          <>
-                            <Check className="w-3 h-3 text-emerald-400" />
-                            <span className="text-emerald-400">Copied</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3 h-3" />
-                            <span>Copy</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
+                msg={msg}
+                isCopied={copiedId === msg.id}
+                onCopy={handleCopy}
+              />
             ))}
 
-            {/* Animated ChatGPT Thinking Bubble */}
             {isThinking && (
               <div className="flex flex-col items-start">
                 <div className="rounded-2xl rounded-tl-sm bg-zinc-900/80 border border-zinc-800/90 px-4 py-3 flex items-center gap-2 text-zinc-400">
@@ -432,24 +432,9 @@ export default function CostPilotChatbot() {
               </div>
             )}
 
-            {/* Smooth Typewriter Streaming Assistant Response */}
             {streamingText !== null && (
               <div className="flex flex-col items-start w-full max-w-[94%] space-y-1">
-                <div className="rounded-2xl rounded-tl-sm bg-zinc-900/80 border border-zinc-800/90 px-3.5 py-3 text-zinc-200 leading-relaxed space-y-1.5 w-full">
-                  {streamingText.split("\n").map((line, idx) =>
-                    line.startsWith("- ") ? (
-                      <p
-                        key={idx}
-                        className="pl-3.5 relative before:content-['•'] before:absolute before:left-0 before:text-emerald-400"
-                      >
-                        {renderInlineFormatting(line.slice(2))}
-                      </p>
-                    ) : (
-                      <p key={idx}>{renderInlineFormatting(line)}</p>
-                    )
-                  )}
-                  <span className="inline-block w-1.5 h-3.5 bg-emerald-400 align-middle animate-pulse ml-0.5" />
-                </div>
+                <FormattedChatBody text={streamingText} isStreaming />
                 {streamingMeta && (
                   <span className="px-1 text-[10px] text-zinc-500">{streamingMeta}</span>
                 )}
@@ -459,13 +444,13 @@ export default function CostPilotChatbot() {
             <div ref={bottomAnchorRef} className="h-1" />
           </div>
 
-          {/* Dynamic Context-Aware Suggestion Chips */}
+          {/* Dynamic Follow-Up Chips */}
           <div className="px-3.5 py-2 border-t border-zinc-800/80 bg-[#0d0d10] flex flex-wrap gap-1.5 shrink-0">
             {followUpPrompts.slice(0, 3).map((prompt) => (
               <button
                 key={prompt}
                 type="button"
-                disabled={isThinking || streamingText !== null}
+                disabled={isBusy}
                 onClick={() => void handleSend(prompt)}
                 className="px-2.5 py-1 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 transition-colors disabled:opacity-45 text-left"
               >
@@ -474,7 +459,7 @@ export default function CostPilotChatbot() {
             ))}
           </div>
 
-          {/* Smooth ChatGPT-Style Auto-Submitting Prompt Bar Cleanly Below */}
+          {/* Prompt Input Bar */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -499,7 +484,7 @@ export default function CostPilotChatbot() {
             />
             <button
               type="submit"
-              disabled={isThinking || streamingText !== null || !input.trim()}
+              disabled={isBusy || !input.trim()}
               aria-label="Send message"
               className="p-2.5 rounded-xl bg-zinc-100 hover:bg-white text-zinc-900 transition-colors disabled:opacity-35 shrink-0"
             >
