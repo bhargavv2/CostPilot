@@ -9,7 +9,6 @@ import {
   Minimize2,
   RotateCcw,
   Send,
-  ShieldCheck,
   Sparkles,
   X,
 } from "lucide-react";
@@ -104,10 +103,13 @@ export default function CostPilotChatbot() {
     }
   }, [messages, user?.email]);
 
-  // Smooth auto-scroll whenever messages, thinking dots, or streamed words update
+  // Keep latest question and streamed answer cleanly visible above the prompt bar
   useEffect(() => {
     if (!isOpen) return;
-    bottomAnchorRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    bottomAnchorRef.current?.scrollIntoView({
+      behavior: streamingText !== null ? "auto" : "smooth",
+      block: "end",
+    });
   }, [messages.length, isThinking, streamingText, isOpen]);
 
   // Clean up streaming timer on unmount
@@ -226,21 +228,6 @@ export default function CostPilotChatbot() {
     setIsThinking(true);
 
     try {
-      if (isSandboxMode) {
-        await new Promise((r) => setTimeout(r, 220));
-        const localRes = await runCostPilotChatbot({
-          question,
-          context: awsContext,
-          history: existingTurns,
-        });
-        setFollowUpPrompts(localRes.suggestedPrompts);
-        streamAnswerToChat(
-          localRes.answer,
-          localRes.provider === "scope-guard" ? "Scope Guard" : "Demo Advisor"
-        );
-        return;
-      }
-
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -251,7 +238,7 @@ export default function CostPilotChatbot() {
         }),
       });
 
-      // If user is in stateless preview without a NextAuth cookie yet, respond seamlessly offline without error wall
+      // Unauthenticated Demo visitors fall back seamlessly to local AWS advisor rules
       if (res.status === 401) {
         const localRes = await runCostPilotChatbot({
           question,
@@ -338,7 +325,7 @@ export default function CostPilotChatbot() {
                 <p className="text-[11px] text-zinc-400 truncate">
                   {awsConnection
                     ? `Connected · #${awsConnection.accountId.slice(-4)}`
-                    : "Simple-English Cost & Architecture Insights"}
+                    : "Cost & Architecture Insights"}
                 </p>
               </div>
             </div>
@@ -377,14 +364,8 @@ export default function CostPilotChatbot() {
             </div>
           </div>
 
-          {/* Guardrail Info Strip */}
-          <div className="px-3.5 py-2 border-b border-zinc-800/80 bg-zinc-950/60 flex items-center gap-2 text-[11px] text-zinc-400 shrink-0">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span>AWS improvements only · Account IDs &amp; keys auto-masked</span>
-          </div>
-
           {/* Scrollable ChatGPT-style Conversation Viewport */}
-          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4 text-xs scroll-smooth">
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-4 text-xs">
             {visibleMessages.map((msg) => (
               <div
                 key={msg.id}

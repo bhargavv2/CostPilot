@@ -277,6 +277,7 @@ export function evaluateChatbotQuestion(
 }
 
 type TopicIntent =
+  | "new_service"
   | "ec2"
   | "ebs"
   | "rds"
@@ -290,6 +291,13 @@ type TopicIntent =
 function detectTopicIntent(question: string, history: ChatTurn[] = []): TopicIntent {
   const lower = question.toLowerCase();
 
+  if (
+    /\b(add\w*|new\s+service|launch\w*|deploy\w*|build\w*|choose|pick|select|which\s+service|cost[\s-]+efficient|serverless|lambda|fargate|graviton|spot|dynamodb|aurora)\b/i.test(
+      lower
+    )
+  ) {
+    return "new_service";
+  }
   if (/\b(ec2|instance|cpu|server|compute|downsiz|resiz|t3|m5|c5)\b/i.test(lower)) return "ec2";
   if (/\b(ebs|disk|volume|storage|gp2|gp3|io1|io2)\b/i.test(lower)) return "ebs";
   if (/\b(rds|database|postgres|multi[- ]?az|replica)\b/i.test(lower)) return "rds";
@@ -304,7 +312,6 @@ function detectTopicIntent(question: string, history: ChatTurn[] = []): TopicInt
     return "terraform";
   }
   if (/\b(first|priority|next|more|detail|elaborate|why|which\s*one)\b/i.test(lower)) {
-    // Peek at the prior user question to keep follow-ups contextual
     const prevUser = [...history].reverse().find((h) => h.role === "user");
     if (prevUser && prevUser.text.toLowerCase() !== lower) {
       const priorIntent = detectTopicIntent(prevUser.text, []);
@@ -324,6 +331,11 @@ function suggestFollowUpPrompts(intent: TopicIntent, connected: boolean): string
     ];
   }
   const map: Record<TopicIntent, string[]> = {
+    new_service: [
+      "Compare Lambda vs EC2 Graviton savings",
+      "Which database option is lowest cost?",
+      "How do I add this safely with Terraform?",
+    ],
     cost: [
       "Which EC2 servers are idle or oversized?",
       "How much can I save converting gp2 to gp3?",
@@ -383,6 +395,14 @@ export function generateDeterministicImprovementAnswer(
   // Answer specifically per topic even BEFORE AWS is connected!
   if (!ctx.connected) {
     switch (intent) {
+      case "new_service":
+        return [
+          "Best cost-efficient AWS services to choose when adding new workloads:",
+          "- **Compute**: Use **AWS Lambda** (pay per request, **$0 idle cost**) or **ECS Fargate Spot / Graviton (`t4g`)** (~40% cheaper than standard x86 EC2).",
+          "- **Database**: Pick **DynamoDB On-Demand** or **Aurora Serverless v2** instead of always-on Multi-AZ RDS instances for bursty apps.",
+          "- **Storage & Network**: Pair **S3 Intelligent-Tiering** + **`gp3`** (`$0.08/GB`) with free S3/DynamoDB VPC Gateway Endpoints to skip **$32.85/mo** NAT fees.",
+          "Next step: Provision the service in Terraform with `tf_address`, `encrypted = true`, and IMDSv2 enabled.",
+        ].join("\n");
       case "ec2":
         return [
           "Here is how CostPilot improves EC2 compute costs:",
@@ -458,8 +478,18 @@ export function generateDeterministicImprovementAnswer(
     ].join("\n");
   }
 
-  switch (intent) {
-    case "ec2": {
+  const buildTopicReply = (): string => {
+    switch (intent) {
+      case "new_service":
+        return [
+          `Best cost-efficient AWS services to add alongside **${ctx.accountLabel}**:`,
+          "- **Compute (Lambda / Fargate Spot / Graviton)**: For APIs or batch jobs, **AWS Lambda** charges **$0 when idle** (unlike idle EC2 servers), while **Graviton ARM (`t4g`/`m7g`)** saves **~20–40%** over x86 EC2.",
+          "- **Database (DynamoDB On-Demand / Single-AZ RDS)**: Use **DynamoDB** or **Aurora Serverless v2** for variable workloads instead of fixed Multi-AZ RDS charges.",
+          "- **Storage & Network (`gp3` + S3 + VPC Endpoints)**: Always pick **`gp3`** (`$0.08/GB` vs `gp2` `$0.10/GB`), **S3** for objects, and free S3/DynamoDB Gateway Endpoints to avoid **$32.85/mo** NAT costs.",
+          "Next step: Deploy via `terraform/main.tf` with `tf_address`, `encrypted = true`, and IMDSv2 tags so CostPilot tracks it automatically.",
+        ].join("\n");
+
+      case "ec2": {
       const ec2Findings = ctx.topFindings.filter((f) => f.resourceType === "EC2");
       const computeUpgrade = ctx.upgrades.find((u) => u.layer.toLowerCase().includes("compute"));
       const lines = [
@@ -635,7 +665,27 @@ export function generateDeterministicImprovementAnswer(
       lines.push("Next step: Ask me specifically about **EC2**, **EBS disks**, **RDS**, or **Networking** for step-by-step details.");
       return lines.join("\n");
     }
+    }
+  };
+
+  const reply = buildTopicReply();
+  const lastBot = [...history].reverse().find((h) => h.role === "assistant")?.text || "";
+  const firstLine = reply.split("\n")[0];
+
+  // Never emit the exact same summary twice in a row on follow-ups: pivot to Architecture layer breakdown
+  if (lastBot && firstLine && lastBot.startsWith(firstLine) && ctx.upgrades.length > 0) {
+    const deepLines = [
+      `Deep-dive Well-Architected layer improvements for **${ctx.accountLabel}**:`,
+      ...ctx.upgrades.slice(0, 4).map(
+        (u) =>
+          `- **${u.layer}**: Replace ${u.legacyService} (**$${u.legacyCost.toFixed(2)}**) with ${u.recommendedService} (**$${u.recommendedCost.toFixed(2)}/mo**) — ${u.improvementSummary}.`
+      ),
+      "Next step: Open **Redesign** (`/architecture`) to approve any individual layer via Terraform PR.",
+    ];
+    return deepLines.join("\n");
   }
+
+  return reply;
 }
 
 function buildGeminiSystemPrompt(): string {
@@ -747,8 +797,8 @@ export async function runCostPilotChatbot(params: {
 
     return {
       answer: [
-        "I only help with improving your AWS costs, cloud services, security, and architecture in simple English.",
-        "- Try asking about EC2 CPU savings, upgrading `gp2` disks to `gp3`, RDS costs, or how Terraform keeps changes safe.",
+        "I focus strictly on AWS cost optimization, architecture improvements, security, and Terraform workflows.",
+        "- Try asking which new AWS service is most cost-efficient, how to lower EC2/RDS costs, or how upgrading `gp2` to `gp3` saves money.",
       ].join("\n"),
       provider: "scope-guard",
       model: "costpilot-scope-guard-v1",

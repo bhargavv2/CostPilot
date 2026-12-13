@@ -386,7 +386,19 @@ async function runAsyncChatbotTests(): Promise<void> {
     assert.ok(tfRes.answer.includes("Terraform"));
   });
 
-  await testAsync("Chatbot varies connected answers & suggested follow-ups by topic and priority", async () => {
+  await testAsync("Chatbot varies connected answers & suggested follow-ups by topic, new services, and priority", async () => {
+    const newSvcRes = await runCostPilotChatbot({
+      question: "thinking to add new service in aws which is cost efficient",
+      context: demoCtx,
+    });
+    const billRes = await runCostPilotChatbot({
+      question: "How can I lower my monthly AWS bill?",
+      context: demoCtx,
+      history: [
+        { role: "user", text: "thinking to add new service in aws which is cost efficient" },
+        { role: "assistant", text: newSvcRes.answer },
+      ],
+    });
     const netRes = await runCostPilotChatbot({
       question: "What about my network Elastic IP and NAT costs?",
       context: demoCtx,
@@ -396,6 +408,8 @@ async function runAsyncChatbotTests(): Promise<void> {
       context: demoCtx,
       history: [{ role: "user", text: "Show overall AWS savings" }],
     });
+    assert.notEqual(newSvcRes.answer, billRes.answer);
+    assert.ok(newSvcRes.answer.includes("Lambda") || newSvcRes.answer.includes("Graviton"));
     assert.notEqual(netRes.answer, prioRes.answer);
     assert.ok(netRes.answer.includes("Elastic IP"));
     assert.ok(prioRes.answer.includes("#1 fastest improvement"));
