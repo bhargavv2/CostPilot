@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ApiAuthError, requireApiSession } from "@/lib/auth-options";
 import {
   ChatbotAwsContext,
+  ChatTurn,
   redactChatbotText,
   runCostPilotChatbot,
 } from "@/lib/chatbot";
@@ -22,6 +23,7 @@ export async function POST(req: NextRequest) {
     const body = await readJsonBodyWithLimit<{
       question?: string;
       context?: ChatbotAwsContext;
+      history?: ChatTurn[];
     }>(req, 32_768);
 
     const question = (body.question || "").trim();
@@ -130,9 +132,20 @@ export async function POST(req: NextRequest) {
           trustedChecks: [],
         };
 
+    const safeHistory: ChatTurn[] = Array.isArray(body.history)
+      ? body.history
+          .slice(-6)
+          .filter((h) => h && (h.role === "user" || h.role === "assistant") && typeof h.text === "string")
+          .map((h) => ({
+            role: h.role,
+            text: redactChatbotText(h.text.slice(0, 600)),
+          }))
+      : [];
+
     const result = await runCostPilotChatbot({
       question,
       context: safeContext,
+      history: safeHistory,
       geminiApiKey: process.env.GEMINI_API_KEY,
     });
 

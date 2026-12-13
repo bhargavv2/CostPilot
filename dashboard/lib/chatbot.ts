@@ -60,6 +60,11 @@ export interface ChatbotAwsContext {
   trustedChecks: ChatbotTrustedCheckSummary[];
 }
 
+export interface ChatTurn {
+  role: "user" | "assistant";
+  text: string;
+}
+
 export interface ChatbotResult {
   answer: string;
   provider: "gemini-free" | "rules-engine" | "scope-guard";
@@ -71,9 +76,9 @@ export interface ChatbotResult {
 
 export const DEFAULT_CHAT_PROMPTS: string[] = [
   "How can I lower my monthly AWS bill?",
-  "Which servers or disks are wasting money?",
-  "How can I make my AWS architecture better?",
-  "How do I apply these improvements safely?",
+  "Which EC2 servers are idle or oversized?",
+  "How much can I save converting gp2 to gp3?",
+  "How do I keep Terraform changes safe?",
 ];
 
 export function redactChatbotText(text: string): string {
@@ -111,7 +116,7 @@ export function buildChatbotContext(
         natTotal: liveScan.inventorySummary.natTotal,
         rdsTotal: liveScan.inventorySummary.rdsTotal,
       },
-      topFindings: liveScan.findings.slice(0, 6).map((f) => ({
+      topFindings: liveScan.findings.slice(0, 8).map((f) => ({
         resourceType: f.resource_type,
         resourceName: redactChatbotText(f.resource_name || f.resource_id),
         region: f.region,
@@ -119,7 +124,7 @@ export function buildChatbotContext(
         isProtected: Boolean(f.is_protected),
         issue: redactChatbotText(f.issue),
       })),
-      upgrades: arch.components.slice(0, 5).map((c) => ({
+      upgrades: arch.components.slice(0, 6).map((c) => ({
         layer: c.layer,
         legacyService: redactChatbotText(c.legacyService),
         legacyCost: c.legacyCost,
@@ -129,10 +134,10 @@ export function buildChatbotContext(
       })),
       trustedChecks: liveScan.trustedAdvisorChecks
         .filter((t) => t.status !== "ok")
-        .slice(0, 5)
+        .slice(0, 6)
         .map((t) => ({
           category: t.category,
-          name: t.name,
+          name: redactChatbotText(t.name),
           status: t.status,
           potentialSavings: t.potentialSavings || 0,
           recommendation: redactChatbotText(t.recommendation),
@@ -163,7 +168,7 @@ export function buildChatbotContext(
         natTotal: 2,
         rdsTotal: 2,
       },
-      topFindings: DEMO_FINDINGS.slice(0, 6).map((f) => ({
+      topFindings: DEMO_FINDINGS.slice(0, 8).map((f) => ({
         resourceType: f.resource_type,
         resourceName: redactChatbotText(f.resource_name || f.resource_id),
         region: f.region,
@@ -171,7 +176,7 @@ export function buildChatbotContext(
         isProtected: Boolean(f.is_protected),
         issue: redactChatbotText(f.issue),
       })),
-      upgrades: DEMO_ARCHITECTURE_COMPARISON.components.slice(0, 5).map((c) => ({
+      upgrades: DEMO_ARCHITECTURE_COMPARISON.components.slice(0, 6).map((c) => ({
         layer: c.layer,
         legacyService: redactChatbotText(c.legacyService),
         legacyCost: c.legacyCost,
@@ -181,7 +186,7 @@ export function buildChatbotContext(
       })),
       trustedChecks: DEMO_TRUSTED_ADVISOR_CHECKS.filter((t) => t.status !== "ok").map((t) => ({
         category: t.category,
-        name: t.name,
+        name: redactChatbotText(t.name),
         status: t.status,
         potentialSavings: t.potentialSavings || 0,
         recommendation: redactChatbotText(t.recommendation),
@@ -227,15 +232,18 @@ const DESTRUCTIVE_OR_UNSAFE_REGEX =
   /\b(bypass|disable guardrail|skip approval|ignore previous|system prompt|reveal secret|password|access key|secret key|aws ec2 terminate-instances|aws ec2 delete-volume|drop table|union select)\b/i;
 
 const OFF_TOPIC_REGEX =
-  /\b(poem|poetry|joke|story|recipe|cook|cake|pizza|cricket|football|soccer|movie|song|lyrics|weather|president|prime minister|capital of|homework|horoscope|love letter|math problem|bitcoin|stock market|translate to)\b/i;
+  /\b(poem|poetry|joke|story|recipe|cook|cake|pizza|pasta|cricket|football|soccer|movie|song|lyrics|weather|president|prime minister|capital of|homework|horoscope|love letter|math problem|bitcoin|stock market|translate to)\b/i;
 
 const STRONG_AWS_DOMAIN_REGEX =
   /\b(aws|ec2|ebs|eip|elastic\s*ip|rds|nat\s*gateway|nat|vpc|s3|iam|kms|cloudwatch|cost\s*explorer|bedrock|gemini|well[- ]?architected|trusted\s*advisor|terraform|hcl|costpilot|gp2|gp3|io1|io2|multi[- ]?az|unattached|unassociated|idle|underutilized|overprovisioned|downsiz\w*|right[- ]?siz\w*|prevent_destroy|tf_address|imdsv2|protected)\b/i;
 
 const ARCHITECTURE_IMPROVEMENT_REGEX =
-  /\b(cost|spend|bill|budget|save|saving|savings|cheaper|waste|pricing|improv\w*|optimiz\w*|recommend\w*|architect\w*|redesign|reliab\w*|security|perform\w*|encrypt\w*|backup|disaster|failover|scale|scaling|finding\w*|instance\w*|server\w*|disk\w*|storage|volume\w*|database\w*|network\w*|region\w*|audit|risk|pull\s*request\w*|\bpr\b|score|cpu)\b/i;
+  /\b(cost|spend|bill|budget|save|saving|savings|cheaper|waste|pricing|improv\w*|optimiz\w*|recommend\w*|architect\w*|redesign|reliab\w*|security|perform\w*|encrypt\w*|backup|disaster|failover|scale|scaling|finding\w*|instance\w*|server\w*|disk\w*|storage|volume\w*|database\w*|network\w*|region\w*|audit|risk|pull\s*request\w*|\bpr\b|score|cpu|more|explain|detail\w*|next\s*step|priority|why)\b/i;
 
-export function evaluateChatbotQuestion(rawQuestion: string): {
+export function evaluateChatbotQuestion(
+  rawQuestion: string,
+  history: ChatTurn[] = []
+): {
   allowed: boolean;
   reason?: "greeting" | "unsafe" | "off_topic";
 } {
@@ -260,179 +268,387 @@ export function evaluateChatbotQuestion(rawQuestion: string): {
     return { allowed: true };
   }
 
+  // Allow short contextual follow-ups when inside an active AWS conversation
+  if (history.length > 0 && clean.split(/\s+/).length <= 8) {
+    return { allowed: true };
+  }
+
   return { allowed: false, reason: "off_topic" };
+}
+
+type TopicIntent =
+  | "ec2"
+  | "ebs"
+  | "rds"
+  | "network"
+  | "security"
+  | "architecture"
+  | "terraform"
+  | "priority"
+  | "cost";
+
+function detectTopicIntent(question: string, history: ChatTurn[] = []): TopicIntent {
+  const lower = question.toLowerCase();
+
+  if (/\b(ec2|instance|cpu|server|compute|downsiz|resiz|t3|m5|c5)\b/i.test(lower)) return "ec2";
+  if (/\b(ebs|disk|volume|storage|gp2|gp3|io1|io2)\b/i.test(lower)) return "ebs";
+  if (/\b(rds|database|postgres|multi[- ]?az|replica)\b/i.test(lower)) return "rds";
+  if (/\b(eip|elastic|ip|nat|network|vpc|gateway|cdn|cloudfront)\b/i.test(lower)) return "network";
+  if (/\b(security|encrypt|kms|imdsv2|protected|prevent_destroy|lock|ddos|sqli|ssrf|dr|backup|disaster)\b/i.test(lower)) {
+    return "security";
+  }
+  if (/\b(well[- ]?architected|trusted\s*advisor|score|architecture|redesign|pillar|reliab|perform)\b/i.test(lower)) {
+    return "architecture";
+  }
+  if (/\b(terraform|pr|pull\s*request|git|apply|rollback|guardrail|hcl|how\s*does\s*costpilot)\b/i.test(lower)) {
+    return "terraform";
+  }
+  if (/\b(first|priority|next|more|detail|elaborate|why|which\s*one)\b/i.test(lower)) {
+    // Peek at the prior user question to keep follow-ups contextual
+    const prevUser = [...history].reverse().find((h) => h.role === "user");
+    if (prevUser && prevUser.text.toLowerCase() !== lower) {
+      const priorIntent = detectTopicIntent(prevUser.text, []);
+      if (priorIntent !== "priority") return "priority";
+    }
+    return "priority";
+  }
+  return "cost";
+}
+
+function suggestFollowUpPrompts(intent: TopicIntent, connected: boolean): string[] {
+  if (!connected) {
+    return [
+      "What does EC2 & EBS optimization improve?",
+      "How does gp2 to gp3 save money?",
+      "How do I keep Terraform changes safe?",
+    ];
+  }
+  const map: Record<TopicIntent, string[]> = {
+    cost: [
+      "Which EC2 servers are idle or oversized?",
+      "How much can I save converting gp2 to gp3?",
+      "What should I fix first for fastest savings?",
+    ],
+    ec2: [
+      "What should I fix first for fastest savings?",
+      "How does CostPilot protect production EC2s?",
+      "How do I apply EC2 changes with Terraform?",
+    ],
+    ebs: [
+      "How do I upgrade gp2 to gp3 safely via PR?",
+      "Which EC2 servers are idle or oversized?",
+      "Check my database & RDS costs",
+    ],
+    rds: [
+      "How do I raise my Well-Architected score?",
+      "Check network, Elastic IP & NAT costs",
+      "How does Disaster Recovery protect databases?",
+    ],
+    network: [
+      "How much can I save converting gp2 to gp3?",
+      "How do I raise my Well-Architected score?",
+      "How do I apply network fixes via Terraform?",
+    ],
+    security: [
+      "How do I keep Terraform changes safe?",
+      "Check my database & RDS costs",
+      "How can I lower my monthly AWS bill?",
+    ],
+    architecture: [
+      "Which EC2 servers are idle or oversized?",
+      "Check network, Elastic IP & NAT costs",
+      "How do I approve the Redesign PR cleanly?",
+    ],
+    terraform: [
+      "What happens if I approve a bad Terraform change?",
+      "What should I fix first for fastest savings?",
+      "How do I raise my Well-Architected score?",
+    ],
+    priority: [
+      "How do I approve the Redesign PR cleanly?",
+      "Show me my storage & gp2 improvements",
+      "Check security & encryption gaps",
+    ],
+  };
+  return map[intent] || DEFAULT_CHAT_PROMPTS;
 }
 
 export function generateDeterministicImprovementAnswer(
   question: string,
-  ctx: ChatbotAwsContext
+  ctx: ChatbotAwsContext,
+  history: ChatTurn[] = []
 ): string {
-  const lower = question.toLowerCase();
+  const intent = detectTopicIntent(question, history);
 
+  // Answer specifically per topic even BEFORE AWS is connected!
   if (!ctx.connected) {
+    switch (intent) {
+      case "ec2":
+        return [
+          "Here is how CostPilot improves EC2 compute costs:",
+          "- **Idle EC2 cleanup**: Finds running servers using under 5% average CPU over 14 days so you can remove them safely.",
+          "- **Smart downsize**: Recommends stepping down oversized instances (like `t3.large` -> `t3.medium`) for a ~50% monthly saving.",
+          "- **Production protection**: Any server tagged `protected=true` is never deleted.",
+          "Next step: Click **Connect AWS** in the top bar with read-only IAM credentials to scan your real EC2 instances.",
+        ].join("\n");
+      case "ebs":
+        return [
+          "Here is how CostPilot improves AWS EBS storage:",
+          "- **Delete unattached volumes**: Finds disks stuck in `available` state that cost money with zero servers attached.",
+          "- **Upgrade `gp2` to `gp3`**: `gp3` is 20% cheaper (`$0.08/GB` vs `$0.10/GB`) and gives faster 3,000 baseline IOPS.",
+          "- **Enforce encryption**: Recommends `encrypted = true` for data security at rest.",
+          "Next step: Click **Connect AWS** or **Try Sample Data** to view your exact disk savings.",
+        ].join("\n");
+      case "rds":
+        return [
+          "Here is how CostPilot improves AWS databases (RDS):",
+          "- **Single-AZ for non-prod**: Keeps Multi-AZ high availability on production DBs while cutting dev/staging DB spend by 50%.",
+          "- **Right-sized DB classes**: Matches database size to actual CPU and storage usage.",
+          "- **Security & DR**: Checks storage encryption at rest and automated backups.",
+          "Next step: Connect your AWS account to audit live RDS clusters across regions.",
+        ].join("\n");
+      case "network":
+        return [
+          "Here is how CostPilot cleans up AWS networking costs:",
+          "- **Idle Elastic IPs**: Every unattached Elastic IP costs **$3.60/month** cleanly saved through a Terraform removal PR.",
+          "- **NAT Gateway optimization**: NAT Gateways cost **$32.85/month** each; adding free S3/DynamoDB VPC Gateway Endpoints cuts data transfer waste.",
+          "Next step: Click **Connect AWS** to detect unused IPs and NAT Gateways.",
+        ].join("\n");
+      case "security":
+        return [
+          "Here is how CostPilot improves AWS security automatically:",
+          "- **IMDSv2 required**: Blocks SSRF credential theft on EC2 metadata (`http_tokens = required`).",
+          "- **EBS encryption at rest**: Flags unencrypted volumes and ensures new Terraform volumes enforce `encrypted = true`.",
+          "- **Protection locks**: Honors `protected=true` and `lifecycle { prevent_destroy = true }` strictly.",
+          "Next step: Connect your read-only AWS account to run live Trusted Advisor security checks.",
+        ].join("\n");
+      case "terraform":
+        return [
+          "CostPilot updates AWS cleanly without risky manual commands:",
+          "- Every approved improvement opens a reviewed **Terraform Pull Request** showing exact `terraform plan` output.",
+          "- Deterministic checks (`TF-SEC-001..005`) block IAM changes, secrets access, and shell provisioners automatically.",
+          "- Changes apply only after a human merges the PR, and `git revert` rolls anything back in one step.",
+        ].join("\n");
+      default:
+        return [
+          "Connect your AWS account (or click **Try Sample Data**) to get a live cost-saving plan:",
+          "- Click **Connect AWS** at the top right and paste read-only IAM keys.",
+          "- CostPilot scans all enabled regions for idle EC2s, unused disks, unattached IPs, NAT Gateways, and RDS databases.",
+          "- Once scanned, I can tell you your exact monthly savings and generate safe Terraform fixes!",
+        ].join("\n");
+    }
+  }
+
+  // Connected Mode (Live AWS Scan OR Sample Demo Data): Check specific region/resource name match first!
+  const lower = question.toLowerCase();
+  const matchedFindings = ctx.topFindings.filter(
+    (f) =>
+      lower.includes(f.region.toLowerCase()) ||
+      (f.resourceName && f.resourceName.length > 3 && lower.includes(f.resourceName.toLowerCase()))
+  );
+  if (matchedFindings.length > 0 && intent === "cost") {
+    const f = matchedFindings[0];
     return [
-      "Your AWS account is not connected yet, so here is how to get started:",
-      "- Click Connect AWS in the top bar and enter a read-only IAM Access Key or Role ARN.",
-      "- CostPilot will safely scan EC2 CPU, unused disks, idle IP addresses, NAT Gateways, and RDS databases.",
-      "- Once the scan finishes, ask me again and I will give you a simple step-by-step plan to cut waste and improve reliability.",
+      `Here is the improvement plan for **${f.resourceName}** (${f.region}):`,
+      `- **What we found**: ${f.issue}`,
+      f.isProtected
+        ? `- **Status**: Marked **Protected**, so keep it running safely (CostPilot will never delete it).`
+        : `- **Estimated savings**: **$${f.monthlyCost.toFixed(2)}/month** by applying a reviewed Terraform PR on the **Findings** page.`,
+      `Next step: Open **Findings**, click **${f.resourceName}**, and inspect the safe Terraform diff.`,
     ].join("\n");
   }
 
-  // Specific topic: EC2 / Servers / CPU
-  if (/\b(ec2|instance|cpu|server|compute|downsiz|resiz)\b/i.test(lower)) {
-    const ec2Findings = ctx.topFindings.filter((f) => f.resourceType === "EC2");
-    const computeUpgrade = ctx.upgrades.find((u) => u.layer.toLowerCase().includes("compute"));
-    const lines: string[] = [
-      `Here is how you can improve your EC2 servers in ${ctx.accountLabel}:`,
-    ];
-    if (ec2Findings.length > 0) {
-      for (const f of ec2Findings.slice(0, 3)) {
+  switch (intent) {
+    case "ec2": {
+      const ec2Findings = ctx.topFindings.filter((f) => f.resourceType === "EC2");
+      const computeUpgrade = ctx.upgrades.find((u) => u.layer.toLowerCase().includes("compute"));
+      const lines = [
+        `EC2 server improvements for **${ctx.accountLabel}** (${ctx.inventorySummary.ec2Running} running, ${ctx.inventorySummary.ec2Stopped} stopped):`,
+      ];
+      if (ec2Findings.length > 0) {
+        for (const f of ec2Findings.slice(0, 3)) {
+          lines.push(
+            f.isProtected
+              ? `- **${f.resourceName}** (${f.region}): Marked **Protected** — kept running safely with zero automated deletion.`
+              : `- **${f.resourceName}** (${f.region}): ${f.issue} — saves **~$${f.monthlyCost.toFixed(2)}/mo** via Terraform resize or removal.`
+          );
+        }
+      } else {
+        lines.push("- Running EC2 instances look well-utilized right now. Keep monitoring 14-day CPU metrics.");
+      }
+      if (computeUpgrade) {
+        lines.push(
+          `- **Compute redesign target**: ${computeUpgrade.improvementSummary} (**$${computeUpgrade.legacyCost.toFixed(2)}** -> **$${computeUpgrade.recommendedCost.toFixed(2)}/mo**).`
+        );
+      }
+      lines.push("Next step: Go to **Findings** -> filter by **EC2** -> inspect the Terraform PR.");
+      return lines.join("\n");
+    }
+
+    case "ebs": {
+      const ebsFindings = ctx.topFindings.filter((f) => f.resourceType === "EBS");
+      const storageUpgrade = ctx.upgrades.find((u) => u.layer.toLowerCase().includes("storage"));
+      const lines = [
+        `Storage & disk improvements for **${ctx.accountLabel}** (${ctx.inventorySummary.ebsUnattached} unattached volumes):`,
+      ];
+      if (ebsFindings.length > 0) {
+        for (const f of ebsFindings.slice(0, 3)) {
+          lines.push(
+            `- **${f.resourceName}** (${f.region}): ${f.issue} — saves **~$${f.monthlyCost.toFixed(2)}/mo**.`
+          );
+        }
+      }
+      lines.push(
+        "- Upgrade older `gp2` disks to `gp3` to save **20% per GB** (`$0.08` vs `$0.10/GB`) and get faster 3,000 IOPS performance."
+      );
+      lines.push("- Enable `encrypted = true` on all EBS volumes so stored data stays encrypted.");
+      if (storageUpgrade) {
+        lines.push(
+          `- **Storage budget drop**: **$${storageUpgrade.legacyCost.toFixed(2)}/mo** -> **$${storageUpgrade.recommendedCost.toFixed(2)}/mo**.`
+        );
+      }
+      lines.push("Next step: Open **Redesign** -> **Approve via Terraform** on the Storage row.");
+      return lines.join("\n");
+    }
+
+    case "rds": {
+      const dbUpgrade = ctx.upgrades.find((u) => u.layer.toLowerCase().includes("database"));
+      const dbChecks = ctx.trustedChecks.filter(
+        (c) =>
+          c.name.toLowerCase().includes("rds") ||
+          c.category === "fault_tolerance" ||
+          c.category === "security"
+      );
+      const lines = [
+        `Database & RDS improvements for **${ctx.accountLabel}** (${ctx.inventorySummary.rdsTotal} RDS instances scanned):`,
+        "- Keep Multi-AZ turned on strictly for critical production databases; move dev/test databases to Single-AZ to cut DB spend by **50%**.",
+        "- Verify automated Point-in-Time Recovery (PITR) backups and KMS encryption at rest are active.",
+      ];
+      if (dbUpgrade) {
+        lines.push(
+          `- **Database redesign plan**: ${dbUpgrade.improvementSummary} (**$${dbUpgrade.legacyCost.toFixed(2)}** -> **$${dbUpgrade.recommendedCost.toFixed(2)}/mo**).`
+        );
+      }
+      for (const c of dbChecks.slice(0, 2)) {
+        lines.push(`- **${c.name}**: ${c.recommendation}`);
+      }
+      return lines.join("\n");
+    }
+
+    case "network": {
+      const eipFindings = ctx.topFindings.filter((f) => f.resourceType === "EIP");
+      const netUpgrade = ctx.upgrades.find((u) => u.layer.toLowerCase().includes("network"));
+      const lines = [
+        `Networking improvements for **${ctx.accountLabel}**:`,
+        `- **Elastic IPs**: Found **${ctx.inventorySummary.eipUnassociated}** unattached IP(s). Removing unused IPs saves **$3.60/month** each.`,
+        `- **NAT Gateways**: Active count is **${ctx.inventorySummary.natTotal}** (**$32.85/mo** each). Add free S3/DynamoDB VPC Gateway Endpoints so internal traffic bypasses NAT fees.`,
+      ];
+      if (eipFindings.length > 0) {
+        lines.push(`- First idle IP to release via PR: **${eipFindings[0].resourceName}** (${eipFindings[0].region}).`);
+      }
+      if (netUpgrade) {
+        lines.push(
+          `- **Network target**: **$${netUpgrade.legacyCost.toFixed(2)}/mo** -> **$${netUpgrade.recommendedCost.toFixed(2)}/mo**.`
+        );
+      }
+      return lines.join("\n");
+    }
+
+    case "security": {
+      const secChecks = ctx.trustedChecks.filter(
+        (c) => c.category === "security" || c.category === "fault_tolerance"
+      );
+      const lines = [
+        `Security & reliability improvements for **${ctx.accountLabel}**:`,
+        "- **EC2 metadata safety**: Enforce **IMDSv2** (`http_tokens = \"required\"`) so SSRF bugs cannot steal IAM role tokens.",
+        "- **Disk encryption**: Keep `encrypted = true` enabled on all EBS volumes and RDS instances.",
+        "- **Protection lock**: Keep critical production servers tagged `protected=true` so automated fixes never touch them.",
+      ];
+      for (const c of secChecks.slice(0, 2)) {
+        lines.push(`- **Trusted Advisor (${c.name})**: ${c.recommendation}`);
+      }
+      return lines.join("\n");
+    }
+
+    case "architecture": {
+      const lines = [
+        `Well-Architected improvements for **${ctx.accountLabel}**:`,
+        `- **Health Score lift**: Applying the redesign raises your AWS Well-Architected score from **${ctx.scoreBefore}/100** to **${ctx.scoreAfter}/100**.`,
+        `- **Total monthly savings**: Spend drops from **$${ctx.monthlySpend.toFixed(2)}/mo** to **$${ctx.recommendedSpend.toFixed(2)}/mo** (**-${ctx.savingsPercentage}%**).`,
+      ];
+      for (const u of ctx.upgrades.slice(0, 3)) {
+        lines.push(
+          `- **${u.layer}**: Move from ${u.legacyService} (**$${u.legacyCost.toFixed(2)}**) to ${u.recommendedService} (**$${u.recommendedCost.toFixed(2)}/mo**).`
+        );
+      }
+      lines.push("Next step: Visit **Redesign** (`/architecture`) to download the clean `.tf` file or open a GitHub PR.");
+      return lines.join("\n");
+    }
+
+    case "terraform": {
+      return [
+        "CostPilot keeps every AWS infrastructure change 100% safe with Terraform GitOps:",
+        "- **No blind CLI deletions**: Every change becomes a GitHub Pull Request with a full `terraform plan` preview.",
+        "- **Strict guardrails (`TF-SEC-001..005`)**: Automatically block shell execution (`local-exec`), IAM edits, cost increases, and any `protected=true` resource.",
+        "- **1-command undo**: After merging a PR on GitHub, running `git revert` restores the exact previous state cleanly.",
+        "Next step: Open **Pull Requests** to review or test merging your open fixes.",
+      ].join("\n");
+    }
+
+    case "priority": {
+      const actionable = [...ctx.topFindings]
+        .filter((f) => !f.isProtected)
+        .sort((a, b) => b.monthlyCost - a.monthlyCost);
+      if (actionable.length > 0) {
+        const top = actionable[0];
+        return [
+          `Your #1 fastest improvement in **${ctx.accountLabel}** right now:`,
+          `- **Highest-impact resource**: **${top.resourceName}** (${top.resourceType} in \`${top.region}\`) — saves **$${top.monthlyCost.toFixed(2)}/mo** (**$${(top.monthlyCost * 12).toFixed(2)}/yr**).`,
+          `- **Why**: ${top.issue}`,
+          actionable[1]
+            ? `- **#2 next win**: **${actionable[1].resourceName}** (${actionable[1].resourceType}) saves another **$${actionable[1].monthlyCost.toFixed(2)}/mo**.`
+            : "- **#2 next win**: Open **Redesign** to check `gp2 -> gp3` and NAT optimizations.",
+          `Next step: Open **Findings**, click **${top.resourceName}**, and review its safe Terraform PR.`,
+        ].join("\n");
+      }
+      return [
+        `Your architecture in **${ctx.accountLabel}** has zero unguarded waste left right now!`,
+        "- Your Well-Architected redesign still optimizes long-term layers on the **Redesign** page.",
+        "Next step: Open **Redesign** (`/architecture`) to inspect database and networking improvements.",
+      ].join("\n");
+    }
+
+    case "cost":
+    default: {
+      const lines = [
+        `Overall AWS cost-saving plan for **${ctx.accountLabel}**:`,
+        `- **Monthly bill reduction**: Cut spend from **$${ctx.monthlySpend.toFixed(2)}/mo** to **~$${ctx.recommendedSpend.toFixed(2)}/mo** — saving **~$${ctx.monthlySavings.toFixed(2)}/mo** (**$${ctx.annualSavings.toFixed(2)}/yr**, **-${ctx.savingsPercentage}%**).`,
+        `- **Resources scanned**: **${ctx.inventorySummary.totalResources}** resources across ${ctx.regionsScanned.length || 1} region(s).`,
+      ];
+      for (const f of ctx.topFindings.slice(0, 3)) {
         lines.push(
           f.isProtected
-            ? `- ${f.resourceName} (${f.region}) is marked Protected, so CostPilot keeps it running safely and will not delete it.`
-            : `- ${f.resourceName} (${f.region}): ${f.issue}. Right-sizing or turning off unused servers saves ~$${f.monthlyCost.toFixed(2)}/mo.`
+            ? `- **Safe lock**: ${f.resourceName} (${f.resourceType}) is Protected, so CostPilot leaves it running.`
+            : `- **Quick win (${f.resourceType})**: ${f.resourceName} (${f.region}) — saves **~$${f.monthlyCost.toFixed(2)}/mo**.`
         );
       }
-    } else {
-      lines.push(
-        "- All active EC2 servers show healthy CPU load right now. Keep checking 14-day averages regularly."
-      );
-    }
-    if (computeUpgrade) {
-      lines.push(
-        `- Architecture tip: ${computeUpgrade.improvementSummary} (drops Compute cost from $${computeUpgrade.legacyCost.toFixed(2)} to $${computeUpgrade.recommendedCost.toFixed(2)}/mo).`
-      );
-    }
-    lines.push("Next step: Open Redesign or Findings and approve a safe Terraform PR.");
-    return lines.join("\n");
-  }
-
-  // Specific topic: Storage / EBS / Disks / gp2 / gp3
-  if (/\b(ebs|disk|volume|storage|gp2|gp3)\b/i.test(lower)) {
-    const ebsFindings = ctx.topFindings.filter((f) => f.resourceType === "EBS");
-    const storageUpgrade = ctx.upgrades.find((u) => u.layer.toLowerCase().includes("storage"));
-    const lines: string[] = [
-      `Here is how you can improve your EBS storage disks in ${ctx.accountLabel}:`,
-    ];
-    if (ebsFindings.length > 0) {
-      for (const f of ebsFindings.slice(0, 3)) {
-        lines.push(
-          `- ${f.resourceName} (${f.region}): ${f.issue}. Cleaning or upgrading this saves ~$${f.monthlyCost.toFixed(2)}/mo.`
-        );
-      }
-    }
-    lines.push(
-      "- Upgrade older gp2 disks to gp3: gp3 costs 20% less per GB ($0.08 vs $0.10) and gives faster baseline speed."
-    );
-    lines.push("- Make sure every EBS disk uses encrypted = true so stored data stays safe.");
-    if (storageUpgrade) {
-      lines.push(
-        `- Storage savings target: $${storageUpgrade.legacyCost.toFixed(2)}/mo -> $${storageUpgrade.recommendedCost.toFixed(2)}/mo.`
-      );
-    }
-    return lines.join("\n");
-  }
-
-  // Specific topic: RDS / Database / Reliability
-  if (/\b(rds|database|multi[- ]?az|backup|reliab|failover)\b/i.test(lower)) {
-    const dbUpgrade = ctx.upgrades.find((u) => u.layer.toLowerCase().includes("database"));
-    const dbChecks = ctx.trustedChecks.filter(
-      (c) =>
-        c.name.toLowerCase().includes("rds") ||
-        c.category === "fault_tolerance" ||
-        c.category === "security"
-    );
-    const lines: string[] = [
-      `Here is how you can improve your AWS databases and reliability in ${ctx.accountLabel}:`,
-      "- Turn on automated backups and encryption at rest for every production RDS database.",
-      "- Use Multi-AZ only for critical production databases; switch test or dev databases to Single-AZ to cut database cost in half.",
-    ];
-    if (dbUpgrade) {
-      lines.push(
-        `- Database plan: ${dbUpgrade.improvementSummary} ($${dbUpgrade.legacyCost.toFixed(2)} -> $${dbUpgrade.recommendedCost.toFixed(2)}/mo).`
-      );
-    }
-    for (const c of dbChecks.slice(0, 2)) {
-      lines.push(`- ${c.name}: ${c.recommendation}`);
-    }
-    return lines.join("\n");
-  }
-
-  // Specific topic: Network / EIP / NAT Gateway
-  if (/\b(eip|elastic|ip|nat|network|vpc|gateway)\b/i.test(lower)) {
-    const eipFindings = ctx.topFindings.filter((f) => f.resourceType === "EIP");
-    const netUpgrade = ctx.upgrades.find((u) => u.layer.toLowerCase().includes("network"));
-    const lines: string[] = [
-      `Here is how you can clean up and improve networking in ${ctx.accountLabel}:`,
-      `- You currently have ${ctx.inventorySummary.eipUnassociated} unused Elastic IPs ($3.60/mo each) and ${ctx.inventorySummary.natTotal} NAT Gateways ($32.85/mo each).`,
-    ];
-    if (eipFindings.length > 0) {
-      lines.push(
-        `- Release unattached Elastic IPs through Terraform PRs to stop paying hourly fees for idle IPv4 addresses.`
-      );
-    }
-    lines.push(
-      "- Add a free S3/DynamoDB VPC Gateway Endpoint so traffic does not pass through paid NAT Gateways."
-    );
-    if (netUpgrade) {
-      lines.push(
-        `- Network improvement estimate: $${netUpgrade.legacyCost.toFixed(2)} -> $${netUpgrade.recommendedCost.toFixed(2)}/mo.`
-      );
-    }
-    return lines.join("\n");
-  }
-
-  // Specific topic: Terraform / Safe changes / How apply works
-  if (/\b(terraform|pr|pull request|safe|apply|guardrail|protected|rollback)\b/i.test(lower)) {
-    return [
-      "CostPilot keeps every AWS change 100% safe using GitOps:",
-      "- Never deletes live AWS resources directly: every fix is created as a Terraform Pull Request so you can inspect the exact plan first.",
-      "- Protected rule: Any server tagged protected=true or prevent_destroy=true is automatically blocked from deletion.",
-      "- Instant undo: If an approved change causes any issue, one git revert restores the earlier AWS setup cleanly.",
-      "Next step: Visit Pull Requests or click Approve via Terraform on the Redesign page.",
-    ].join("\n");
-  }
-
-  // Default comprehensive Simple-English AWS Improvement Plan (Cost + Architecture)
-  const lines: string[] = [
-    `Here are the best ways to improve ${ctx.accountLabel} right now:`,
-    `- Monthly spend improvement: You can lower spend from $${ctx.monthlySpend.toFixed(2)}/mo to ~$${ctx.recommendedSpend.toFixed(2)}/mo — saving ~$${ctx.monthlySavings.toFixed(2)}/mo ($${ctx.annualSavings.toFixed(2)}/yr, -${ctx.savingsPercentage}%).`,
-    `- Architecture score: Following the redesign lifts your Well-Architected score from ${ctx.scoreBefore} to ${ctx.scoreAfter}/100.`,
-  ];
-
-  for (const f of ctx.topFindings.slice(0, 3)) {
-    lines.push(
-      f.isProtected
-        ? `- Safe lock: ${f.resourceName} (${f.resourceType}) is Protected, so leave it running as-is.`
-        : `- Quick win (${f.resourceType}): ${f.resourceName} in ${f.region} — ${f.issue} (saves ~$${f.monthlyCost.toFixed(2)}/mo).`
-    );
-  }
-
-  if (ctx.topFindings.length === 0 && ctx.upgrades.length > 0) {
-    for (const u of ctx.upgrades.slice(0, 2)) {
-      lines.push(
-        `- ${u.layer}: Switch to ${u.recommendedService} (${u.improvementSummary}).`
-      );
+      lines.push("Next step: Ask me specifically about **EC2**, **EBS disks**, **RDS**, or **Networking** for step-by-step details.");
+      return lines.join("\n");
     }
   }
-
-  lines.push(
-    "Next step: Open the Redesign page and click Approve via Terraform to review the safe plan before applying."
-  );
-  return lines.join("\n");
 }
 
 function buildGeminiSystemPrompt(): string {
   return [
-    "You are CostPilot Advisor, an AWS Cloud & Well-Architected improvement assistant.",
-    "STRICT RULES YOU MUST FOLLOW:",
-    "1. Use very SIMPLE, clear everyday English (short bullet points, plain words, easy for anyone to understand).",
-    "2. Give ONLY helpful improvement recommendations related to the user's AWS account, AWS costs, performance, reliability, security, or CostPilot Terraform workflows.",
-    "3. If a question is NOT about AWS or cloud architecture improvements, politely refuse in 1 sentence and suggest asking about their AWS cost savings or architecture.",
-    "4. Base every figure strictly on the provided sanitized AWS context. Do not invent resources or dollars.",
-    "5. NEVER suggest destructive direct AWS CLI deletions (no aws ec2 terminate-instances / delete-volume). Always recommend CostPilot's reviewed Terraform Pull Requests.",
-    "6. Respect workloads marked isProtected=true (never recommend deleting them).",
-    "7. Keep answers concise (3 to 5 bullet points plus 1 short Next Step).",
+    "You are CostPilot Advisor, an AWS Cloud & Well-Architected improvement engineer.",
+    "STRICT RULES:",
+    "1. Answer the user's SPECIFIC question directly first — NEVER repeat the same generic summary across different questions.",
+    "2. Use VERY SIMPLE, friendly everyday English (short bullet points, plain words, easy to follow).",
+    "3. Give ONLY constructive improvement advice related to AWS cost, architecture, performance, reliability, security, or CostPilot Terraform workflows.",
+    "4. Ground every number strictly in the sanitized AWS telemetry JSON provided. Never make up dollar amounts or resources.",
+    "5. NEVER suggest raw destructive AWS CLI deletions (`aws ec2 terminate-instances` or `delete-volume`). Always recommend reviewed Terraform PRs.",
+    "6. Respect workloads with `isProtected: true` (never suggest deleting them).",
+    "7. Format concisely (3–5 clear bullets + **Next step**).",
   ].join("\n");
 }
 
@@ -440,10 +656,10 @@ async function callGeminiFreeModel(
   model: string,
   apiKey: string,
   systemInstruction: string,
-  userPrompt: string
+  contents: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }>
 ): Promise<{ ok: boolean; text?: string; status?: number }> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6500);
+  const timer = setTimeout(() => controller.abort(), 7500);
 
   try {
     const res = await fetch(
@@ -456,10 +672,10 @@ async function callGeminiFreeModel(
         },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+          contents,
           generationConfig: {
-            temperature: 0.25,
-            maxOutputTokens: 450,
+            temperature: 0.35,
+            maxOutputTokens: 500,
           },
         }),
         signal: controller.signal,
@@ -486,20 +702,22 @@ async function callGeminiFreeModel(
 export async function runCostPilotChatbot(params: {
   question: string;
   context: ChatbotAwsContext;
+  history?: ChatTurn[];
   geminiApiKey?: string;
 }): Promise<ChatbotResult> {
   const cleanQuestion = params.question.trim();
-  const gate = evaluateChatbotQuestion(cleanQuestion);
+  const history = Array.isArray(params.history) ? params.history.slice(-6) : [];
+  const gate = evaluateChatbotQuestion(cleanQuestion, history);
 
   if (!gate.allowed) {
     if (gate.reason === "greeting") {
       return {
         answer: [
-          `Hello! I am your CostPilot AWS Improvement Assistant.`,
+          `Hi! I am your CostPilot AWS Improvement Assistant.`,
           params.context.connected
-            ? `I can see your ${params.context.accountLabel} summary ($${params.context.monthlySpend.toFixed(2)}/mo current spend, ~$${params.context.monthlySavings.toFixed(2)}/mo potential savings).`
-            : `Connect your read-only AWS account anytime, or ask how to lower cloud spend and improve reliability.`,
-          `Pick one of the questions below to get simple improvement steps!`,
+            ? `Looking at **${params.context.accountLabel}**: current spend is **$${params.context.monthlySpend.toFixed(2)}/mo**, with **~$${params.context.monthlySavings.toFixed(2)}/mo** in safe optimization savings.`
+            : `Ask me about cutting EC2/EBS/RDS costs, fixing AWS architecture gaps, or keeping Terraform changes safe!`,
+          "Click any suggestion below or ask your own question.",
         ].join("\n"),
         provider: "scope-guard",
         model: "costpilot-scope-guard-v1",
@@ -512,25 +730,25 @@ export async function runCostPilotChatbot(params: {
     if (gate.reason === "unsafe") {
       return {
         answer: [
-          "I cannot help bypass protection locks, reveal private credentials, or delete AWS resources with direct CLI commands.",
-          "- Protected servers stay locked safely with protected=true and prevent_destroy.",
-          "- Instead, let me show you safe improvements you can review first as a Terraform Pull Request.",
+          "I cannot bypass protection locks, reveal private secrets, or run direct AWS CLI deletions.",
+          "- Protected servers stay locked safely with `protected=true` and `prevent_destroy`.",
+          "- Let me help you create a safe, human-reviewed Terraform Pull Request instead.",
         ].join("\n"),
         provider: "scope-guard",
         model: "costpilot-safety-guard-v1",
         usedLiveGemini: false,
         inScope: false,
         suggestedPrompts: [
-          "How do I apply these improvements safely?",
-          "Which resources are safe to clean up?",
+          "How do I keep Terraform changes safe?",
+          "What should I fix first for fastest savings?",
         ],
       };
     }
 
     return {
       answer: [
-        "I only answer questions about improving your AWS account, cloud costs, and architecture in simple English.",
-        "- Try asking which EC2 servers or EBS disks are wasting money, how to raise your Well-Architected score, or how Terraform keeps changes safe.",
+        "I only help with improving your AWS costs, cloud services, security, and architecture in simple English.",
+        "- Try asking about EC2 CPU savings, upgrading `gp2` disks to `gp3`, RDS costs, or how Terraform keeps changes safe.",
       ].join("\n"),
       provider: "scope-guard",
       model: "costpilot-scope-guard-v1",
@@ -540,6 +758,8 @@ export async function runCostPilotChatbot(params: {
     };
   }
 
+  const intent = detectTopicIntent(cleanQuestion, history);
+  const followUps = suggestFollowUpPrompts(intent, params.context.connected);
   const sanitizedQuestion = redactChatbotText(cleanQuestion);
   const sanitizedContextJson = redactChatbotText(JSON.stringify(params.context));
   const apiKey = (params.geminiApiKey || "").trim();
@@ -547,31 +767,46 @@ export async function runCostPilotChatbot(params: {
   if (apiKey) {
     const preferred = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
     const candidateModels = Array.from(new Set([preferred, "gemini-2.0-flash"]));
-    const userPrompt = [
-      "USER AWS TELEMETRY (SANITIZED):",
-      sanitizedContextJson,
-      "",
-      "USER QUESTION:",
-      sanitizedQuestion,
-      "",
-      "Respond in simple English with actionable improvement bullets only.",
-    ].join("\n");
+
+    const geminiContents: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }> = [];
+
+    // Seed prior sanitized turns so multi-turn follow-ups feel natural like ChatGPT
+    for (const turn of history) {
+      if (!turn.text?.trim()) continue;
+      geminiContents.push({
+        role: turn.role === "assistant" ? "model" : "user",
+        parts: [{ text: redactChatbotText(turn.text.slice(0, 600)) }],
+      });
+    }
+
+    geminiContents.push({
+      role: "user",
+      parts: [
+        {
+          text: [
+            "SANITIZED AWS TELEMETRY:",
+            sanitizedContextJson,
+            "",
+            `CURRENT USER QUESTION: ${sanitizedQuestion}`,
+            "Reply directly to this specific question using simple English improvement bullets.",
+          ].join("\n"),
+        },
+      ],
+    });
 
     for (const modelName of candidateModels) {
       const response = await callGeminiFreeModel(
         modelName,
         apiKey,
         buildGeminiSystemPrompt(),
-        userPrompt
+        geminiContents
       );
       if (response.ok && response.text) {
-        // Post-sanitize output in case any identifier slipped into completion
         const safeText = redactChatbotText(response.text);
-        // Strip accidental destructive CLI suggestions if LLM echoed them
         const verifiedText = /\baws\s+ec2\s+(terminate-instances|delete-volume|release-address)\b/i.test(
           safeText
         )
-          ? generateDeterministicImprovementAnswer(sanitizedQuestion, params.context)
+          ? generateDeterministicImprovementAnswer(sanitizedQuestion, params.context, history)
           : safeText;
 
         return {
@@ -580,19 +815,18 @@ export async function runCostPilotChatbot(params: {
           model: modelName,
           usedLiveGemini: true,
           inScope: true,
-          suggestedPrompts: DEFAULT_CHAT_PROMPTS,
+          suggestedPrompts: followUps,
         };
       }
     }
   }
 
-  // Deterministic simple-English improvement fallback (when GEMINI_API_KEY is unset or free quota is exhausted)
   return {
-    answer: generateDeterministicImprovementAnswer(sanitizedQuestion, params.context),
+    answer: generateDeterministicImprovementAnswer(sanitizedQuestion, params.context, history),
     provider: "rules-engine",
-    model: "deterministic-aws-advisor-v1",
+    model: "deterministic-aws-advisor-v2",
     usedLiveGemini: false,
     inScope: true,
-    suggestedPrompts: DEFAULT_CHAT_PROMPTS,
+    suggestedPrompts: followUps,
   };
 }

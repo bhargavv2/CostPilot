@@ -365,6 +365,43 @@ async function runAsyncChatbotTests(): Promise<void> {
     assert.ok(rulesRes.answer.includes("encrypted = true"));
   });
 
+  await testAsync("Chatbot gives distinct answers per question even when AWS is not yet connected", async () => {
+    const unconnected = buildChatbotContext(null, false);
+    const ec2Res = await runCostPilotChatbot({
+      question: "How do I optimize EC2 instances?",
+      context: unconnected,
+    });
+    const rdsRes = await runCostPilotChatbot({
+      question: "How can I reduce RDS database spend?",
+      context: unconnected,
+    });
+    const tfRes = await runCostPilotChatbot({
+      question: "How does Terraform keep changes safe?",
+      context: unconnected,
+    });
+    assert.notEqual(ec2Res.answer, rdsRes.answer);
+    assert.notEqual(rdsRes.answer, tfRes.answer);
+    assert.ok(ec2Res.answer.includes("EC2"));
+    assert.ok(rdsRes.answer.includes("Multi-AZ"));
+    assert.ok(tfRes.answer.includes("Terraform"));
+  });
+
+  await testAsync("Chatbot varies connected answers & suggested follow-ups by topic and priority", async () => {
+    const netRes = await runCostPilotChatbot({
+      question: "What about my network Elastic IP and NAT costs?",
+      context: demoCtx,
+    });
+    const prioRes = await runCostPilotChatbot({
+      question: "What should I fix first?",
+      context: demoCtx,
+      history: [{ role: "user", text: "Show overall AWS savings" }],
+    });
+    assert.notEqual(netRes.answer, prioRes.answer);
+    assert.ok(netRes.answer.includes("Elastic IP"));
+    assert.ok(prioRes.answer.includes("#1 fastest improvement"));
+    assert.notDeepEqual(netRes.suggestedPrompts, prioRes.suggestedPrompts);
+  });
+
   await testAsync("Chatbot integrates Google Gemini Free API with x-goog-api-key header & safety post-check", async () => {
     const originalFetch = globalThis.fetch;
     let capturedApiKeyHeader = "";
