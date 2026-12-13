@@ -292,7 +292,7 @@ function detectTopicIntent(question: string, history: ChatTurn[] = []): TopicInt
   const lower = question.toLowerCase();
 
   if (
-    /\b(add\w*|new\s+service|launch\w*|deploy\w*|build\w*|choose|pick|select|which\s+service|cost[\s-]+efficient|serverless|lambda|fargate|graviton|spot|dynamodb|aurora)\b/i.test(
+    /\b(add\w*|new\s+services?|expanding|growing|launch\w*|deploy\w*|build\w*|choose|pick|select|which\s+service|architecture\s+to\s+build|suggest.*architecture|recommend.*architecture|cost[\s-]+efficient\s+(?:service|architecture|setup|design)|serverless|lambda|fargate|graviton|spot|dynamodb|aurora)\b/i.test(
       lower
     )
   ) {
@@ -390,19 +390,54 @@ export function generateDeterministicImprovementAnswer(
   ctx: ChatbotAwsContext,
   history: ChatTurn[] = []
 ): string {
+  const lower = question.toLowerCase();
   const intent = detectTopicIntent(question, history);
+
+  const buildNewServiceReply = (): string => {
+    const scopeLabel = ctx.connected ? `alongside **${ctx.accountLabel}**` : "for your expanding app";
+    const asksDbOnly =
+      /\b(database|db|sql|nosql|rds|postgres|dynamo|aurora)\b/i.test(lower) &&
+      !/\b(expanding|architecture\s+to\s+build|new\s+services|all)\b/i.test(lower);
+    const asksComputeOnly =
+      /\b(ec2|lambda|fargate|container|compute|worker|api|job|server)\b/i.test(lower) &&
+      !/\b(expanding|architecture\s+to\s+build|new\s+services|database|rds|storage|all)\b/i.test(lower);
+
+    if (asksDbOnly) {
+      return [
+        `Most cost-efficient AWS database choices to add ${scopeLabel}:`,
+        "- **Amazon DynamoDB (On-Demand)**: Best for key-value, session, or event data — pays **$0 for compute when idle** and scales automatically.",
+        "- **Amazon Aurora Serverless v2 (PostgreSQL/MySQL)**: Best for relational queries with spiky traffic — scales capacity down automatically during quiet hours.",
+        "- **Single-AZ RDS on Graviton (`db.t4g`)**: Best for predictable workloads in dev/staging (cuts cost by **50%** vs Multi-AZ and ~20% vs x86).",
+        "Next step: Enable `storage_encrypted = true` and automated PITR backups inside Terraform before deploying.",
+      ].join("\n");
+    }
+
+    if (asksComputeOnly) {
+      return [
+        `Most cost-efficient AWS compute options to add ${scopeLabel}:`,
+        "- **AWS Lambda + HTTP API Gateway**: Ideal for spiky REST APIs, webhooks, and cron tasks — **$0 idle cost** and handles bursts automatically.",
+        "- **ECS Fargate on Graviton (ARM64) + Fargate Spot**: Ideal for steady containers & background workers — cuts compute spend by **40–70%** vs x86 EC2.",
+        "- **Auto Scaling Graviton EC2 (`t4g`/`c7g`)**: Use only when workloads need direct VM access, enforcing `http_tokens = required` (IMDSv2).",
+        "Next step: Add **Amazon SQS** in front of workers so traffic spikes queue safely without overprovisioning servers.",
+      ].join("\n");
+    }
+
+    return [
+      `Recommended cost-efficient AWS expansion architecture ${scopeLabel}:`,
+      "- **1. Edge & Static Assets**: Put **CloudFront CDN + Amazon S3** in front of users (lowers backend compute hits by **~70–85%** and eliminates EC2 static serving costs).",
+      "- **2. Compute & APIs**: Use **API Gateway HTTP API + AWS Lambda** (`$0` idle cost) for event/API endpoints, and **ECS Fargate Graviton + Spot** for steady containers (~40–70% cheaper than standard x86 EC2).",
+      "- **3. Async Traffic Smoothing**: Add **Amazon SQS** between APIs and workers so sudden expansion spikes never force oversized servers.",
+      "- **4. Database & Storage**: Choose **Aurora Serverless v2 PostgreSQL** (auto-scales down off-peak) or **DynamoDB On-Demand**, plus **`gp3` EBS** (`$0.08/GB`) and **S3 Intelligent-Tiering**.",
+      "- **5. Free Network Routing**: Add **S3 & DynamoDB VPC Gateway Endpoints** (`$0`) so internal traffic skips paid NAT Gateways (**$32.85/mo**).",
+      "Next step: Provision all new resources in `terraform/main.tf` with `tf_address`, `encrypted = true`, and AWS Budgets spend alerts.",
+    ].join("\n");
+  };
 
   // Answer specifically per topic even BEFORE AWS is connected!
   if (!ctx.connected) {
     switch (intent) {
       case "new_service":
-        return [
-          "Best cost-efficient AWS services to choose when adding new workloads:",
-          "- **Compute**: Use **AWS Lambda** (pay per request, **$0 idle cost**) or **ECS Fargate Spot / Graviton (`t4g`)** (~40% cheaper than standard x86 EC2).",
-          "- **Database**: Pick **DynamoDB On-Demand** or **Aurora Serverless v2** instead of always-on Multi-AZ RDS instances for bursty apps.",
-          "- **Storage & Network**: Pair **S3 Intelligent-Tiering** + **`gp3`** (`$0.08/GB`) with free S3/DynamoDB VPC Gateway Endpoints to skip **$32.85/mo** NAT fees.",
-          "Next step: Provision the service in Terraform with `tf_address`, `encrypted = true`, and IMDSv2 enabled.",
-        ].join("\n");
+        return buildNewServiceReply();
       case "ec2":
         return [
           "Here is how CostPilot improves EC2 compute costs:",
@@ -460,7 +495,6 @@ export function generateDeterministicImprovementAnswer(
   }
 
   // Connected Mode (Live AWS Scan OR Sample Demo Data): Check specific region/resource name match first!
-  const lower = question.toLowerCase();
   const matchedFindings = ctx.topFindings.filter(
     (f) =>
       lower.includes(f.region.toLowerCase()) ||
@@ -481,13 +515,7 @@ export function generateDeterministicImprovementAnswer(
   const buildTopicReply = (): string => {
     switch (intent) {
       case "new_service":
-        return [
-          `Best cost-efficient AWS services to add alongside **${ctx.accountLabel}**:`,
-          "- **Compute (Lambda / Fargate Spot / Graviton)**: For APIs or batch jobs, **AWS Lambda** charges **$0 when idle** (unlike idle EC2 servers), while **Graviton ARM (`t4g`/`m7g`)** saves **~20–40%** over x86 EC2.",
-          "- **Database (DynamoDB On-Demand / Single-AZ RDS)**: Use **DynamoDB** or **Aurora Serverless v2** for variable workloads instead of fixed Multi-AZ RDS charges.",
-          "- **Storage & Network (`gp3` + S3 + VPC Endpoints)**: Always pick **`gp3`** (`$0.08/GB` vs `gp2` `$0.10/GB`), **S3** for objects, and free S3/DynamoDB Gateway Endpoints to avoid **$32.85/mo** NAT costs.",
-          "Next step: Deploy via `terraform/main.tf` with `tf_address`, `encrypted = true`, and IMDSv2 tags so CostPilot tracks it automatically.",
-        ].join("\n");
+        return buildNewServiceReply();
 
       case "ec2": {
       const ec2Findings = ctx.topFindings.filter((f) => f.resourceType === "EC2");

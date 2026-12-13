@@ -408,6 +408,18 @@ async function runAsyncChatbotTests(): Promise<void> {
       context: demoCtx,
       history: [{ role: "user", text: "Show overall AWS savings" }],
     });
+    const expandRes = await runCostPilotChatbot({
+      question: "i want to add new services because of my application is expanding so suggest me most cost efficient architecture to build",
+      context: demoCtx,
+    });
+    const dbAddRes = await runCostPilotChatbot({
+      question: "which database should i add?",
+      context: demoCtx,
+    });
+    assert.equal(expandRes.answer.includes("Health Score lift"), false);
+    assert.ok(expandRes.answer.includes("CloudFront") && expandRes.answer.includes("SQS"));
+    assert.ok(dbAddRes.answer.includes("DynamoDB") && dbAddRes.answer.includes("Aurora Serverless v2"));
+    assert.notEqual(expandRes.answer, dbAddRes.answer);
     assert.notEqual(newSvcRes.answer, billRes.answer);
     assert.ok(newSvcRes.answer.includes("Lambda") || newSvcRes.answer.includes("Graviton"));
     assert.notEqual(netRes.answer, prioRes.answer);
