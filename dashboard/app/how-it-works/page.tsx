@@ -45,16 +45,16 @@ export default function HowItWorksPage() {
     },
     {
       num: "05",
-      title: "Deterministic Code Fixer",
-      tech: "Deterministic Python AST",
-      desc: "The LLM never generates code. Deterministic Python matches tf_address, comments out the block, and runs terraform validate.",
+      title: "Go hclwrite AST & moved {} Engine",
+      tech: "Go hclwrite + Terraform CLI",
+      desc: "LLM never emits HCL. Go's hclwrite AST locator updates target attributes across nested modules and generates moved {} blocks so state is preserved.",
       icon: Terminal,
     },
     {
       num: "06",
-      title: "Automated Pull Request",
-      tech: "GitHub API",
-      desc: "Creates an isolated branch and opens a PR with reasoning, risk level, plan diff, and rollback instructions.",
+      title: "Dependency Graph & k6 P99 Gate",
+      tech: "Flow Logs + CloudTrail + k6",
+      desc: "90-day VPC Flow Log/CloudTrail/Route53 proof blocks deletions of warm-standby/cron nodes; ephemeral Terraform + k6 aborts PRs if P99 rises >5%.",
       icon: GitPullRequest,
     },
     {
@@ -70,6 +70,39 @@ export default function HowItWorksPage() {
       tech: "Next.js 14 App Router",
       desc: "Minimalist dashboard queries PostgreSQL / Azure DB. Demonstrates audited savings and features zero-cost demo fallback.",
       icon: Sparkles,
+    },
+  ];
+
+  const benchmarkCases = [
+    {
+      id: "TRAP-01",
+      scenario: "Cross-AZ Chattering Microservices (18 TB/mo)",
+      naiveFailure: "Downsizes instance CPU (-$45/mo) while missing $360/mo inter-AZ transfer fees.",
+      guardrailFix: "VPC Flow Log topology check flags cross-AZ bytes for AZ co-location.",
+    },
+    {
+      id: "TRAP-02",
+      scenario: "NAT Gateway S3/DynamoDB Egress Spike (11 TB/mo)",
+      naiveFailure: "Flags 4%-CPU EC2 workers as idle; ignores $495/mo NAT processing charges.",
+      guardrailFix: "Detects NAT port-443 S3/DynamoDB traffic -> free VPC Gateway Endpoint.",
+    },
+    {
+      id: "TRAP-03",
+      scenario: "0% CPU Warm-Standby Failover DB",
+      naiveFailure: "Recommends deleting disaster-recovery standby instance over 0% query CPU.",
+      guardrailFix: "90-day Route53 Failover + standby replication graph blocks deletion before LLM.",
+    },
+    {
+      id: "TRAP-04",
+      scenario: "Day-30 Monthly Payroll Batch Worker",
+      naiveFailure: "Sees 0% CPU in a 14-day CloudWatch slice and marks node for termination.",
+      guardrailFix: "90-day CloudTrail AssumeRole + end-of-month Flow Log burst proof blocks removal.",
+    },
+    {
+      id: "TRAP-05",
+      scenario: "m6i.large -> t3.medium Burstable Credit Exhaustion",
+      naiveFailure: "Approves right-size at 11.5% avg CPU -> +142% P99 spike & 504 timeouts.",
+      guardrailFix: "Pre-PR ephemeral Terraform + k6 replay aborts PR automatically on >5% P99 delta.",
     },
   ];
 
@@ -198,6 +231,35 @@ export default function HowItWorksPage() {
                       <span>{item.costpilot}</span>
                     </div>
                   </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </GlassCard>
+
+      {/* Failure Mode Benchmark */}
+      <GlassCard
+        title="Edge-Case Failure Benchmark: Naive AI vs. CostPilot Guardrails"
+        subtitle="Reproducible adversarial scenarios verified via scanner/main.py --benchmark"
+      >
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-zinc-800 text-zinc-500">
+                <th className="py-3 px-4 font-medium">Case</th>
+                <th className="py-3 px-4 font-medium">Scenario</th>
+                <th className="py-3 px-4 text-zinc-400 font-medium">Why Naive AI Fails</th>
+                <th className="py-3 px-4 text-emerald-400 font-medium">CostPilot Deterministic Guardrail</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-800/60">
+              {benchmarkCases.map((bc) => (
+                <tr key={bc.id} className="hover:bg-zinc-900/30 transition-colors">
+                  <td className="py-3 px-4 font-mono text-zinc-400 whitespace-nowrap">{bc.id}</td>
+                  <td className="py-3 px-4 font-medium text-zinc-200">{bc.scenario}</td>
+                  <td className="py-3 px-4 text-zinc-400">{bc.naiveFailure}</td>
+                  <td className="py-3 px-4 text-emerald-400">{bc.guardrailFix}</td>
                 </tr>
               ))}
             </tbody>

@@ -35,6 +35,14 @@ export interface RawEc2Instance {
   maxCpu?: number;
   networkInMb?: number;
   networkOutMb?: number;
+  dependencyProof?: {
+    lookbackDays: number;
+    activeSgConnections: number;
+    iamRoleAssumptions: number;
+    dnsResolutions: number;
+    periodicCronDetected?: boolean;
+    failoverStandbyDetected?: boolean;
+  };
 }
 
 export interface RawEbsVolume {
@@ -136,6 +144,17 @@ export function analyzeDiscoveredAws(raw: RawAwsDiscovery): LiveScanResult {
 
     if (inst.state === "running" && inst.avgCpu !== undefined) {
       const tfAddr = inst.tags.tf_address || `aws_instance.${toTfSafeName(inst.name || inst.instanceId, `ec2_${scanSeq}`)}`;
+      const dp = inst.dependencyProof;
+      const blockedByDepGraph =
+        dp !== undefined &&
+        (dp.lookbackDays < 30 ||
+          dp.activeSgConnections > 0 ||
+          dp.iamRoleAssumptions > 0 ||
+          dp.dnsResolutions > 0 ||
+          Boolean(dp.periodicCronDetected) ||
+          Boolean(dp.failoverStandbyDetected));
+      const effectivelyProtected = protectedFlag || blockedByDepGraph;
+
       if (inst.avgCpu < 5) {
         findings.push({
           id: `live-ec2-${inst.instanceId}`,
@@ -146,7 +165,9 @@ export function analyzeDiscoveredAws(raw: RawAwsDiscovery): LiveScanResult {
           region: inst.region,
           account_id: raw.accountId,
           service_team: getTeamTag(inst.tags),
-          issue: `Idle EC2 (${inst.instanceType}): 14-day average CPU is ${inst.avgCpu}% (< 5% threshold)`,
+          issue: blockedByDepGraph
+            ? `Low-CPU EC2 protected by 30-90d Dependency Graph (${dp!.activeSgConnections} SG flows, ${dp!.iamRoleAssumptions} IAM assumptions, ${dp!.dnsResolutions} DNS hits)`
+            : `Idle EC2 (${inst.instanceType}): 14-day average CPU is ${inst.avgCpu}% (< 5% threshold)`,
           metrics: {
             avg_cpu: inst.avgCpu,
             p95_cpu: inst.p95Cpu ?? inst.avgCpu,
@@ -154,13 +175,26 @@ export function analyzeDiscoveredAws(raw: RawAwsDiscovery): LiveScanResult {
             network_in_mb: inst.networkInMb,
             network_out_mb: inst.networkOutMb,
             instance_type: inst.instanceType,
-            lookback_days: 14,
+            lookback_days: dp?.lookbackDays ?? 14,
             idle_days: daysSince(inst.launchTime),
+            ...(dp
+              ? {
+                  dependency_proof: {
+                    lookback_days: dp.lookbackDays,
+                    active_sg_connections: dp.activeSgConnections,
+                    iam_role_assumptions: dp.iamRoleAssumptions,
+                    dns_resolutions: dp.dnsResolutions,
+                    periodic_cron_detected: dp.periodicCronDetected,
+                    failover_standby_detected: dp.failoverStandbyDetected,
+                    safe_to_delete: !blockedByDepGraph,
+                  },
+                }
+              : {}),
           },
           tf_address: tfAddr,
           estimated_monthly_cost: monthlyCost,
-          is_protected: protectedFlag,
-          status: protectedFlag ? "ignored" : "open",
+          is_protected: effectivelyProtected,
+          status: effectivelyProtected ? "ignored" : "open",
           created_at: inst.launchTime || now,
           updated_at: now,
         });

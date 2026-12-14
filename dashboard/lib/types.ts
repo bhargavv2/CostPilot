@@ -46,6 +46,19 @@ export interface Finding {
     domain?: string;
     idle_days?: number;
     hourly_rate?: number;
+    p99_delta_pct?: number;
+    cross_az_gb?: number;
+    nat_s3_gb?: number;
+    dependency_proof?: {
+      lookback_days: number;
+      active_sg_connections: number;
+      iam_role_assumptions: number;
+      dns_resolutions: number;
+      periodic_cron_detected?: boolean;
+      failover_standby_detected?: boolean;
+      safe_to_delete: boolean;
+      proof_sha256?: string;
+    };
   };
   tf_address: string;
   estimated_monthly_cost: number;
@@ -117,6 +130,10 @@ export interface PRSummary {
     validate: "passed" | "failed";
     plan: "passed" | "failed";
     security_scan: "passed" | "failed";
+    ast_moved?: "passed" | "n/a";
+    p99_gate?: "passed" | "failed" | "n/a";
+    dep_graph?: "passed" | "blocked" | "n/a";
+    p99_delta_pct?: number;
   };
 }
 

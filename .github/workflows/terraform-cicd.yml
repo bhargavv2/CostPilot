@@ -9,11 +9,15 @@ on:
     types: [opened, synchronize, reopened, closed]
     paths:
       - "terraform/**"
+      - "agent/**"
+      - "scanner/**"
   push:
     branches:
       - main
     paths:
       - "terraform/**"
+      - "agent/**"
+      - "scanner/**"
 
 concurrency:
   group: terraform-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
@@ -25,6 +29,40 @@ permissions:
   id-token: write
 
 jobs:
+  guardrail-and-ast-verify:
+    name: Go HCL AST, Dependency Graph & Benchmark Checks
+    if: github.event_name == 'pull_request' && github.event.action != 'closed' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.7"
+          terraform_wrapper: false
+
+      - name: Run Go hclwrite AST & moved{} Tests
+        working-directory: agent/hclrefactor
+        run: go test -v ./...
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run Agent & Scanner Tests + Edge-Case Benchmark
+        run: |
+          PYTHONPATH=agent python3 -m unittest discover -s agent/tests -v
+          PYTHONPATH=scanner python3 -m unittest discover -s scanner/tests -v
+          PYTHONPATH=scanner:agent python3 -m scanner.main --benchmark
+
   plan:
     name: Terraform Plan
     if: github.event_name == 'pull_request' && github.event.action != 'closed'

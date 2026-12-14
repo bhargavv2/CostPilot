@@ -8,7 +8,11 @@ import {
   readJsonBodyWithLimit,
   validatePostgresUrl,
 } from "@/lib/security";
-import { buildArchitectureChangeBundle } from "@/lib/terraform-security";
+import {
+  buildArchitectureChangeBundle,
+  DependencyProofSummary,
+  LoadVerificationMetrics,
+} from "@/lib/terraform-security";
 import { AuditLogEntry } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -140,6 +144,11 @@ export async function POST(req: NextRequest) {
       improvementSummary?: string;
       targetHcl?: string;
       isProtected?: boolean;
+      isDeletionProposal?: boolean;
+      refactorFromAddress?: string;
+      refactorToAddress?: string;
+      dependencyProof?: DependencyProofSummary;
+      loadVerification?: LoadVerificationMetrics;
       azureDbUrl?: string;
       githubRepo?: string;
       githubToken?: string;
@@ -186,6 +195,11 @@ export async function POST(req: NextRequest) {
       improvementSummary: body.improvementSummary || "AWS Well-Architected efficiency upgrade",
       targetHcl: body.targetHcl,
       isProtected: Boolean(body.isProtected),
+      isDeletionProposal: Boolean(body.isDeletionProposal),
+      refactorFromAddress: body.refactorFromAddress,
+      refactorToAddress: body.refactorToAddress,
+      dependencyProof: body.dependencyProof,
+      loadVerification: body.loadVerification,
     });
 
     bundle.auditLogs = bundle.auditLogs.map((entry) => ({
@@ -199,13 +213,17 @@ export async function POST(req: NextRequest) {
     const baseBranch = (body.githubBaseBranch || process.env.GITHUB_BASE_BRANCH || "main").trim();
 
     if (repo && token) {
+      const combinedHcl = bundle.movesHcl
+        ? `${bundle.hclContent}\n\n${bundle.movesHcl}\n`
+        : bundle.hclContent;
+
       const gh = await openGithubPullRequest({
         repo,
         token,
         baseBranch,
         branchName: bundle.branchName,
         filePath: bundle.filePath,
-        content: bundle.hclContent,
+        content: combinedHcl,
         title: bundle.pr.title,
         body: [
           `## CostPilot Well-Architected Redesign`,
@@ -217,7 +235,7 @@ export async function POST(req: NextRequest) {
           `- **Recommended Setup:** ${body.recommendedService} ($${Number(body.recommendedCost ?? 0).toFixed(2)}/mo)`,
           `- **Estimated Savings:** -$${bundle.pr.estimated_savings.toFixed(2)}/mo`,
           ``,
-          `### Security Verification (5/5 Passed)`,
+          `### Security, AST & Traffic Verification (${bundle.securityChecks.length}/${bundle.securityChecks.length} Passed)`,
           ...bundle.securityChecks.map((c) => `- [x] **${c.ruleId}** (${c.name}): ${c.detail}`),
           ``,
           `Merge this PR to trigger GitHub Actions \`terraform apply\`.`,
@@ -248,6 +266,7 @@ export async function POST(req: NextRequest) {
       githubCreated,
       pr: bundle.pr,
       hclContent: bundle.hclContent,
+      movesHcl: bundle.movesHcl,
       filePath: bundle.filePath,
       securityChecks: bundle.securityChecks,
       auditLogs: bundle.auditLogs,

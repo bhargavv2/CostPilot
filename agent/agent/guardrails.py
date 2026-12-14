@@ -12,6 +12,7 @@ from typing import Any
 
 from agent.config import Config
 from agent.db import create_audit_log, get_open_prs_for_resource
+from agent.dependency_graph import evaluate_finding_dependency_proof
 
 logger = logging.getLogger(__name__)
 
@@ -21,9 +22,12 @@ logger = logging.getLogger(__name__)
 
 ALLOWED_RESOURCE_TYPES: list[str] = [
     "aws_instance",
+    "aws_db_instance",
+    "aws_rds_cluster_instance",
     "aws_ebs_volume",
     "aws_eip",
     "ec2_instance",
+    "rds_instance",
     "ebs_volume",
     "elastic_ip",
 ]
@@ -166,6 +170,24 @@ def validate_recommendation(
         )
         _log_rule("duplicate_pr", False, reason)
         return False, reason
+
+    # Rule 8: Correlated VPC Flow Log + CloudTrail + Route53 Dependency Graph Proof
+    if action == "delete":
+        proof = evaluate_finding_dependency_proof(
+            finding,
+            window_days=getattr(config, "dependency_lookback_days", 90),
+        )
+        if not proof.safe_to_delete:
+            reason = (
+                "Dependency graph proof blocked deletion: "
+                + "; ".join(proof.blocked_reasons)
+            )
+            _log_rule(
+                "dependency_graph_proof",
+                False,
+                f"{reason} (proof_sha256={proof.proof_sha256[:12]})",
+            )
+            return False, reason
 
     # All rules passed
     _log_rule("all_rules", True, "All guardrail checks passed")

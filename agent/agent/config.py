@@ -30,8 +30,12 @@ class Config:
     github_repo: str = field(default="")  # owner/repo
     github_base_branch: str = field(default="main")
 
-    # Terraform
+    # Terraform & Verification Guardrails
     terraform_dir: str = field(default="")
+    hcl_refactor_bin: str = field(default="")
+    staging_tf_dir: str = field(default="")
+    dependency_lookback_days: int = field(default=90)
+    max_p99_degradation_pct: float = field(default=5.0)
 
     # Agent behaviour
     max_prs_per_run: int = field(default=5)
@@ -79,6 +83,16 @@ def load_config() -> Config:
     except ValueError:
         max_prs = 5
 
+    try:
+        lookback_days = max(30, min(90, int(os.environ.get("DEPENDENCY_LOOKBACK_DAYS", "90"))))
+    except ValueError:
+        lookback_days = 90
+
+    try:
+        max_p99_pct = float(os.environ.get("MAX_P99_DEGRADATION_PCT", "5.0"))
+    except ValueError:
+        max_p99_pct = 5.0
+
     return Config(
         database_url=os.environ.get("DATABASE_URL", ""),
         aws_region=os.environ.get("AWS_REGION", "us-east-1"),
@@ -90,6 +104,10 @@ def load_config() -> Config:
         github_repo=os.environ.get("GITHUB_REPO", ""),
         github_base_branch=os.environ.get("GITHUB_BASE_BRANCH", "main"),
         terraform_dir=os.environ.get("TERRAFORM_DIR", ""),
+        hcl_refactor_bin=os.environ.get("HCL_REFACTOR_BIN", ""),
+        staging_tf_dir=os.environ.get("STAGING_TF_DIR", ""),
+        dependency_lookback_days=lookback_days,
+        max_p99_degradation_pct=max_p99_pct,
         max_prs_per_run=max_prs,
         dry_run=dry_run,
         log_level=os.environ.get("LOG_LEVEL", "INFO"),

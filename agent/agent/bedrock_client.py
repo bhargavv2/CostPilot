@@ -23,6 +23,7 @@ except ImportError:
 
 from agent.config import Config
 from agent.db import create_audit_log
+from agent.dependency_graph import evaluate_finding_dependency_proof
 
 logger = logging.getLogger(__name__)
 
@@ -149,7 +150,10 @@ STRICT_SYSTEM_PROMPT = (
 )
 
 
-def _build_user_prompt(finding: dict[str, Any]) -> str:
+def _build_user_prompt(
+    finding: dict[str, Any],
+    dependency_proof: dict[str, Any] | None = None,
+) -> str:
     """Build the user prompt from a finding, redacting sensitive data."""
     safe = redact_dict(
         {
@@ -162,6 +166,7 @@ def _build_user_prompt(finding: dict[str, Any]) -> str:
                 finding.get("estimated_monthly_cost", 0)
             ),
             "is_protected": str(finding.get("is_protected", False)),
+            "dependency_graph_proof": dependency_proof or {},
         }
     )
     return json.dumps(safe, indent=2)
@@ -236,29 +241,42 @@ def analyse_finding(
     config: Config,
     finding: dict[str, Any],
 ) -> dict[str, Any]:
-    """Send a finding to Bedrock for analysis and return the parsed response.
+    """Send a finding to Bedrock after enforcing deterministic dependency graph proof.
 
-    Implements retry-once-with-strict-prompt logic.  On second failure falls
-    back to :data:`DEFAULT_RESPONSE`.
-
-    Parameters
-    ----------
-    config : Config
-        Application configuration (AWS region, model ID, DB URL).
-    finding : dict
-        Row from the ``findings`` table.
-
-    Returns
-    -------
-    dict
-        Validated response with keys ``action``, ``risk_level``,
-        ``reasoning``.
+    Implements two safeguards:
+      1. If 30-90 day correlated telemetry shows active VPC Flow Logs, CloudTrail
+         IAM role assumptions, Route53 DNS hits, failover links, or periodic bursts,
+         Bedrock is NOT permitted to emit a ``delete`` recommendation.
+      2. Retry-once-with-strict-prompt logic with ``DEFAULT_RESPONSE`` fallback.
     """
+    finding_id = finding.get("id")
+    proof = evaluate_finding_dependency_proof(
+        finding,
+        window_days=getattr(config, "dependency_lookback_days", 90),
+    )
+    if not proof.safe_to_delete and finding.get("metrics", {}).get("dependency_telemetry") is not None:
+        # Graph proves active runtime dependencies — block LLM deletion before inference
+        blocked = {
+            "action": "ignore",
+            "risk_level": "high",
+            "reasoning": (
+                "Blocked before LLM evaluation by 30-90d Dependency Graph proof "
+                f"(sha={proof.proof_sha256[:12]}): " + "; ".join(proof.blocked_reasons)
+            ),
+        }
+        create_audit_log(
+            config,
+            event_type="dependency_graph_blocked_llm",
+            resource_id=finding.get("resource_id"),
+            finding_id=finding_id,
+            details=proof.to_dict(),
+        )
+        return blocked
+
     client = boto3.client(
         "bedrock-runtime", region_name=config.aws_region
     )
-    user_prompt = _build_user_prompt(finding)
-    finding_id = finding.get("id")
+    user_prompt = _build_user_prompt(finding, proof.to_dict())
 
     # --- First attempt ---
     try:

@@ -396,5 +396,284 @@ class TestTerraformFixer(unittest.TestCase):
             self.assertEqual(params[0], evil_url)
 
 
+class TestGoHclAstEngine(unittest.TestCase):
+    """End-to-end integration tests invoking the compiled Go hclwrite AST binary."""
+
+    def test_multi_module_rds_resize_and_cross_module_moved_generation(self) -> None:
+        from agent.terraform_fixer import apply_move_with_ast, apply_resize
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            mod_dir = Path(tmpdir) / "modules" / "db"
+            mod_dir.mkdir(parents=True)
+            (Path(tmpdir) / "main.tf").write_text(
+                'module "db" {\n  source = "./modules/db"\n}\n'
+                'resource "aws_instance" "legacy_api" {\n'
+                '  ami           = "ami-123456"\n'
+                '  instance_type = "m6i.large"\n'
+                '}\n'
+            )
+            rds_tf = (
+                "# Keep primary encryption enabled\n"
+                'resource "aws_db_instance" "primary" {\n'
+                '  engine         = "postgres"\n'
+                '  instance_class = "db.m5.xlarge"\n'
+                "}\n"
+            )
+            (mod_dir / "rds.tf").write_text(rds_tf)
+
+            ok = apply_resize(
+                tmpdir,
+                "module.db.aws_db_instance.primary",
+                "db.t4g.medium",
+            )
+            self.assertTrue(ok)
+            updated_rds = (mod_dir / "rds.tf").read_text()
+            self.assertIn('instance_class = "db.t4g.medium"', updated_rds)
+            self.assertIn("# Keep primary encryption enabled", updated_rds)
+
+            # Refactor root aws_instance.legacy_api into module.db.aws_instance.api_worker with moved{} block
+            move_res = apply_move_with_ast(
+                tmpdir,
+                "aws_instance.legacy_api",
+                "module.db.aws_instance.api_worker",
+                new_instance_type="t3.medium",
+            )
+            self.assertTrue(move_res.get("ok"), f"Expected AST move success, got: {move_res}")
+            self.assertTrue(move_res.get("moved_generated"))
+            moves_content = (Path(tmpdir) / "moves.tf").read_text()
+            self.assertIn("from = aws_instance.legacy_api", moves_content)
+            self.assertIn("to   = module.db.aws_instance.api_worker", moves_content)
+
+
+class TestDependencyGraphProofGate(unittest.TestCase):
+    """Test 30-90d VPC Flow Log + CloudTrail + Route53 dependency graph gates."""
+
+    def test_monthly_payroll_cron_blocked_before_llm_and_in_guardrails(self) -> None:
+        from datetime import datetime, timezone
+        from agent.bedrock_client import analyse_finding
+        from agent.dependency_graph import evaluate_finding_dependency_proof
+
+        payroll_ts = datetime(2026, 11, 30, 3, 0, tzinfo=timezone.utc).isoformat()
+        finding = {
+            "id": "dep-cron-1",
+            "resource_id": "i-payroll-30th",
+            "resource_type": "aws_instance",
+            "resource_name": "payroll-settlement",
+            "is_protected": False,
+            "metrics": {
+                "avg_cpu": 0.1,
+                "dependency_telemetry": {
+                    "window_days": 90,
+                    "ips": ["10.10.2.15"],
+                    "iam_role_arn": "arn:aws:iam::123456789012:role/PayrollBatchRole",
+                    "vpc_flow_logs": [
+                        {
+                            "srcaddr": "10.10.2.15",
+                            "dstaddr": "10.10.1.99",
+                            "dstport": 5432,
+                            "bytes": 250000000,
+                            "packets": 180000,
+                            "action": "ACCEPT",
+                            "timestamp": payroll_ts,
+                        }
+                    ],
+                    "cloudtrail_events": [
+                        {
+                            "eventName": "AssumeRole",
+                            "eventTime": payroll_ts,
+                            "role_arn": "arn:aws:iam::123456789012:role/PayrollBatchRole",
+                        }
+                    ],
+                },
+            },
+        }
+
+        proof = evaluate_finding_dependency_proof(finding, window_days=90)
+        self.assertFalse(proof.safe_to_delete)
+        self.assertGreaterEqual(proof.active_sg_connections, 1)
+        self.assertGreaterEqual(proof.iam_role_assumptions, 1)
+        self.assertTrue(proof.periodic_cron_detected)
+
+        cfg = _make_test_config()
+        with patch("agent.bedrock_client.create_audit_log"), patch("agent.bedrock_client.boto3") as mock_boto:
+            verdict = analyse_finding(cfg, finding)
+            self.assertEqual(verdict["action"], "ignore")
+            self.assertIn("Dependency Graph proof", verdict["reasoning"])
+            mock_boto.client.assert_not_called()
+
+        with patch("agent.guardrails.create_audit_log"), patch(
+            "agent.guardrails.get_open_prs_for_resource", return_value=[]
+        ):
+            ok, reason = validate_recommendation(
+                cfg, finding, {"action": "delete", "risk_level": "low", "reasoning": "0.1% CPU"}
+            )
+            self.assertFalse(ok)
+            self.assertIn("Dependency graph proof blocked deletion", reason)
+
+    def test_warm_standby_failover_blocked_and_dead_node_allowed(self) -> None:
+        from agent.dependency_graph import evaluate_finding_dependency_proof
+
+        standby = {
+            "resource_id": "rds-dr-replica",
+            "resource_type": "aws_db_instance",
+            "metrics": {
+                "dependency_telemetry": {
+                    "window_days": 90,
+                    "ips": ["10.50.0.10"],
+                    "dns_names": ["dr-db.internal"],
+                    "route53_records": [
+                        {"Name": "dr-db.internal", "Failover": "SECONDARY", "HealthCheckId": "hc-001"}
+                    ],
+                    "standby_links": [{"primary_id": "prod-db", "standby_id": "rds-dr-replica"}],
+                }
+            },
+        }
+        standby_proof = evaluate_finding_dependency_proof(standby)
+        self.assertFalse(standby_proof.safe_to_delete)
+        self.assertTrue(standby_proof.failover_standby_detected)
+
+        truly_dead = {
+            "resource_id": "i-orphan-dead",
+            "resource_type": "aws_instance",
+            "metrics": {"dependency_telemetry": {"window_days": 90, "ips": ["10.99.9.9"]}},
+        }
+        dead_proof = evaluate_finding_dependency_proof(truly_dead)
+        self.assertTrue(dead_proof.safe_to_delete)
+        self.assertEqual(dead_proof.active_sg_connections, 0)
+        self.assertEqual(dead_proof.iam_role_assumptions, 0)
+        self.assertEqual(dead_proof.dns_resolutions, 0)
+
+
+class TestPrePrLoadTestingHarness(unittest.TestCase):
+    """Real ephemeral Terraform workspace + Grafana k6 HTTP replay P99 gate tests."""
+
+    def test_ephemeral_terraform_and_k6_aborts_pr_on_p99_regression(self) -> None:
+        import http.server
+        import shutil
+        import threading
+        import time
+        import uuid
+        from agent.load_verifier import run_pre_pr_load_verification
+        from agent.main import process_finding
+
+        if not shutil.which("terraform") or not shutil.which("k6"):
+            self.skipTest("terraform and k6 binaries required for live harness verification")
+
+        class BaselineHandler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"ok":true}')
+
+            def log_message(self, *args: object) -> None:
+                pass
+
+        class DegradedCandidateHandler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                # Simulate burst CPU exhaustion tail spike on P99 requests
+                time.sleep(0.065)
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"ok":true}')
+
+            def log_message(self, *args: object) -> None:
+                pass
+
+        base_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), BaselineHandler)
+        cand_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), DegradedCandidateHandler)
+        base_url = f"http://127.0.0.1:{base_srv.server_address[1]}"
+        cand_url = f"http://127.0.0.1:{cand_srv.server_address[1]}"
+
+        t1 = threading.Thread(target=base_srv.serve_forever, daemon=True)
+        t2 = threading.Thread(target=cand_srv.serve_forever, daemon=True)
+        t1.start()
+        t2.start()
+
+        try:
+            with tempfile.TemporaryDirectory() as root_dir:
+                tf_dir = Path(root_dir) / "app_tf"
+                stage_dir = Path(root_dir) / "ephem_stage"
+                tf_dir.mkdir()
+                stage_dir.mkdir()
+
+                orig_tf = (
+                    'resource "aws_instance" "api" {\n'
+                    '  ami           = "ami-123456"\n'
+                    '  instance_type = "m6i.large"\n'
+                    "}\n"
+                )
+                (tf_dir / "main.tf").write_text(orig_tf)
+
+                # Offline ephemeral Terraform staging harness using built-in terraform_data (no cloud provider needed)
+                (stage_dir / "main.tf").write_text(
+                    'variable "baseline_url" { type = string }\n'
+                    'variable "candidate_url" { type = string }\n'
+                    'resource "terraform_data" "staging_env" {\n'
+                    '  input = "${var.baseline_url}->${var.candidate_url}"\n'
+                    "}\n"
+                    'output "baseline_url" { value = var.baseline_url }\n'
+                    'output "candidate_url" { value = var.candidate_url }\n'
+                )
+
+                # 1. Verify direct k6 + real ephemeral Terraform workspace aborts >5% P99 degradation & destroys staging
+                res = run_pre_pr_load_verification(
+                    staging_tf_dir=str(stage_dir),
+                    staging_tf_vars={"baseline_url": base_url, "candidate_url": cand_url},
+                    replay_requests=[{"method": "GET", "path": "/api/health"}],
+                    prefer_k6=True,
+                    vus=2,
+                    iterations=20,
+                    max_p99_degradation_pct=5.0,
+                )
+                self.assertEqual(res.engine, "k6")
+                self.assertTrue(res.staging_destroyed)
+                self.assertFalse(res.passed)
+                self.assertGreater(res.p99_degradation_pct, 5.0)
+                self.assertIn("exceeding +5.0% limit", res.abort_reason or "")
+
+                # 2. Verify main.process_finding aborts PR creation and reverts main.tf cleanly
+                cfg = _make_test_config(terraform_dir=str(tf_dir))
+                finding = {
+                    "id": uuid.uuid4(),
+                    "resource_id": "i-api-burst",
+                    "resource_type": "aws_instance",
+                    "resource_name": "api-worker",
+                    "tf_address": "aws_instance.api",
+                    "estimated_monthly_cost": 70.0,
+                    "is_protected": False,
+                    "metrics": {
+                        "avg_cpu": 11.5,
+                        "load_verification": {
+                            "staging_tf_dir": str(stage_dir),
+                            "tf_vars": {"baseline_url": base_url, "candidate_url": cand_url},
+                            "replay_requests": [{"method": "GET", "path": "/api/health"}],
+                            "vus": 2,
+                            "iterations": 20,
+                        },
+                    },
+                }
+
+                with (
+                    patch("agent.main.update_finding_status"),
+                    patch("agent.main.create_audit_log"),
+                    patch("agent.terraform_fixer.create_audit_log"),
+                    patch("agent.main.create_recommendation", return_value=uuid.uuid4()),
+                    patch("agent.main.analyse_finding", return_value={"action": "resize", "risk_level": "low", "reasoning": "downsize", "new_instance_type": "t3.medium"}),
+                    patch("agent.main.validate_recommendation", return_value=(True, "passed")),
+                    patch("agent.terraform_fixer.run_terraform_validate", return_value=True),
+                    patch("agent.terraform_fixer.run_terraform_plan", return_value="Plan: 0 to add, 1 to change, 0 to destroy."),
+                    patch("agent.main.create_pr") as mock_create_pr,
+                ):
+                    outcome = process_finding(cfg, finding)
+                    self.assertEqual(outcome["status"], "aborted_p99_regression")
+                    mock_create_pr.assert_not_called()
+                    self.assertEqual((tf_dir / "main.tf").read_text(), orig_tf)
+        finally:
+            base_srv.shutdown()
+            base_srv.server_close()
+            cand_srv.shutdown()
+            cand_srv.server_close()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -30,11 +30,88 @@ logger = logging.getLogger(__name__)
 
 ALLOWED_RESOURCE_TYPES: list[str] = [
     "aws_instance",
+    "aws_db_instance",
+    "aws_rds_cluster_instance",
     "aws_ebs_volume",
     "aws_eip",
+    "aws_launch_template",
 ]
 
-INSTANCE_TYPE_PATTERN = re.compile(r"^[a-z][a-z0-9-]{0,12}\.[a-z0-9]{2,12}$")
+INSTANCE_TYPE_PATTERN = re.compile(r"^(?:db\.)?[a-z][a-z0-9-]{0,12}\.[a-z0-9]{2,14}$")
+
+_GO_MODULE_DIR = Path(__file__).resolve().parent.parent / "hclrefactor"
+
+
+def _resolve_go_hcl_command(explicit_bin: str = "") -> list[str] | None:
+    """Resolve the Go hclwrite refactoring executable or `go run` command."""
+    candidates = [
+        explicit_bin.strip(),
+        os.environ.get("HCL_REFACTOR_BIN", "").strip(),
+        str(_GO_MODULE_DIR / "costpilot-hcl-refactor"),
+        shutil.which("costpilot-hcl-refactor") or "",
+    ]
+    for c in candidates:
+        if c and os.path.isfile(c) and os.access(c, os.X_OK):
+            return [c]
+    return None
+
+
+def invoke_go_hcl_refactor(
+    tf_dir: str,
+    action: str,
+    tf_address: str,
+    *,
+    attribute: str = "",
+    new_value: str = "",
+    new_address: str = "",
+    dry_run: bool = False,
+    explicit_bin: str = "",
+    use_go_run_fallback: bool = True,
+) -> dict[str, Any] | None:
+    """Invoke CostPilot's HashiCorp hclwrite AST refactoring engine (in Go).
+
+    Returns parsed JSON result dict when the Go engine ran, or ``None`` if no
+    Go binary/toolchain is available in this runtime environment.
+    """
+    cmd_prefix = _resolve_go_hcl_command(explicit_bin)
+    cwd_arg: str | None = None
+    if cmd_prefix is None and use_go_run_fallback and _GO_MODULE_DIR.is_dir():
+        go_bin = shutil.which("go")
+        if go_bin:
+            cmd_prefix = [go_bin, "run", "."]
+            cwd_arg = str(_GO_MODULE_DIR)
+
+    if cmd_prefix is None:
+        return None
+
+    args = [
+        *cmd_prefix,
+        "-dir", str(Path(tf_dir).resolve()),
+        "-action", action,
+        "-address", tf_address,
+    ]
+    if attribute:
+        args.extend(["-attr", attribute])
+    if new_value:
+        args.extend(["-value", new_value])
+    if new_address:
+        args.extend(["-new-address", new_address])
+    if dry_run:
+        args.append("-dry-run")
+
+    proc = subprocess.run(
+        args,
+        cwd=cwd_arg,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    try:
+        parsed = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        parsed = {"ok": False, "error": proc.stderr.strip() or proc.stdout.strip() or f"exit {proc.returncode}"}
+    return parsed
 
 # ---------------------------------------------------------------------------
 # Block location
@@ -211,26 +288,54 @@ def apply_delete(
     return True
 
 
+def _extract_resource_type(tf_address: str) -> str:
+    """Return Terraform resource type from either `type.name` or `module.X.type.name`."""
+    parts = [p for p in tf_address.strip().split(".") if p]
+    if len(parts) < 2:
+        return ""
+    if parts[0] == "module" and len(parts) >= 4:
+        return parts[-2]
+    return parts[0]
+
+
+def snapshot_tf_tree(tf_dir: str) -> dict[str, str]:
+    """Read all recursive ``.tf`` files under *tf_dir* for atomic rollback."""
+    tf_path = Path(tf_dir)
+    if not tf_path.is_dir():
+        return {}
+    return {
+        str(p): p.read_text()
+        for p in sorted(tf_path.rglob("*.tf"))
+        if ".terraform" not in p.parts
+    }
+
+
+def restore_tf_tree(tf_dir: str, snapshot: dict[str, str]) -> None:
+    """Restore *.tf files to *snapshot* and delete any newly added *.tf files (e.g. moves.tf)."""
+    tf_path = Path(tf_dir)
+    if tf_path.is_dir():
+        for existing in tf_path.rglob("*.tf"):
+            if ".terraform" in existing.parts:
+                continue
+            if str(existing) not in snapshot:
+                existing.unlink(missing_ok=True)
+    for fpath, content in snapshot.items():
+        Path(fpath).write_text(content)
+
+
 def apply_resize(
     tf_dir: str,
     tf_address: str,
     new_instance_type: str,
+    *,
+    attribute: str = "",
+    new_address: str = "",
+    hcl_refactor_bin: str = "",
 ) -> bool:
-    """Replace the ``instance_type`` value inside a resource block.
+    """Replace resource spec in place via Go ``hclwrite`` AST engine (or safe fallback).
 
-    Parameters
-    ----------
-    tf_dir : str
-        Directory containing ``.tf`` files.
-    tf_address : str
-        Terraform address of the resource.
-    new_instance_type : str
-        New instance type string, e.g. ``t3.nano``.
-
-    Returns
-    -------
-    bool
-        ``True`` if the substitution was made.
+    Automatically supports nested Terraform modules and ``moved {}`` generation
+    when *new_address* differs from *tf_address*.
     """
     if not INSTANCE_TYPE_PATTERN.match(new_instance_type):
         logger.warning(
@@ -244,6 +349,54 @@ def apply_resize(
         )
         return False
 
+    res_type = _extract_resource_type(tf_address)
+    target_attr = attribute or (
+        "instance_class"
+        if res_type in ("aws_db_instance", "aws_rds_cluster_instance")
+        else "type"
+        if res_type == "aws_ebs_volume"
+        else "instance_type"
+    )
+
+    go_result = invoke_go_hcl_refactor(
+        tf_dir,
+        "move" if new_address else "resize",
+        tf_address,
+        attribute=target_attr,
+        new_value=new_instance_type,
+        new_address=new_address,
+        explicit_bin=hcl_refactor_bin,
+    )
+    if go_result is not None:
+        if go_result.get("ok"):
+            logger.info(
+                json.dumps(
+                    {
+                        "event": "terraform_ast_resize_applied",
+                        "engine": "go-hclwrite",
+                        "tf_address": tf_address,
+                        "new_address": go_result.get("new_address", tf_address),
+                        "moved_generated": bool(go_result.get("moved_generated")),
+                        "attribute": target_attr,
+                        "new_value": new_instance_type,
+                        "file": go_result.get("file_path", ""),
+                    }
+                )
+            )
+            return True
+        logger.warning(
+            json.dumps(
+                {
+                    "event": "terraform_ast_resize_rejected",
+                    "engine": "go-hclwrite",
+                    "tf_address": tf_address,
+                    "error": go_result.get("error", "unknown"),
+                }
+            )
+        )
+        return False
+
+    # Lightweight Python fallback when Go CLI is unavailable
     loc = locate_resource_block(tf_dir, tf_address)
     if loc is None:
         return False
@@ -251,17 +404,13 @@ def apply_resize(
     file_path, start, end = loc
     lines = Path(file_path).read_text().splitlines(keepends=True)
 
-    instance_type_re = re.compile(
-        r'(\s*instance_type\s*=\s*")([^"]+)(")'
-    )
+    attr_re = re.compile(rf'(\s*{re.escape(target_attr)}\s*=\s*")([^"]+)(")')
 
     found = False
     for i in range(start, end + 1):
-        m = instance_type_re.search(lines[i])
+        m = attr_re.search(lines[i])
         if m:
-            lines[i] = instance_type_re.sub(
-                rf"\g<1>{new_instance_type}\3", lines[i]
-            )
+            lines[i] = attr_re.sub(rf"\g<1>{new_instance_type}\3", lines[i])
             found = True
             break
 
@@ -282,6 +431,7 @@ def apply_resize(
         json.dumps(
             {
                 "event": "terraform_resize_applied",
+                "engine": "python-fallback",
                 "tf_address": tf_address,
                 "new_instance_type": new_instance_type,
                 "file": file_path,
@@ -289,6 +439,33 @@ def apply_resize(
         )
     )
     return True
+
+
+def apply_move_with_ast(
+    tf_dir: str,
+    from_address: str,
+    to_address: str,
+    *,
+    new_instance_type: str = "",
+    attribute: str = "",
+    hcl_refactor_bin: str = "",
+) -> dict[str, Any]:
+    """Refactor a Terraform address across or within modules and generate ``moved {}`` blocks."""
+    go_result = invoke_go_hcl_refactor(
+        tf_dir,
+        "move",
+        from_address,
+        attribute=attribute,
+        new_value=new_instance_type,
+        new_address=to_address,
+        explicit_bin=hcl_refactor_bin,
+    )
+    if go_result is None:
+        return {
+            "ok": False,
+            "error": "Go hclwrite binary/toolchain required for multi-module moved{} AST generation",
+        }
+    return go_result
 
 
 # ---------------------------------------------------------------------------
@@ -421,18 +598,15 @@ def apply_and_verify(
     """
     tf_dir = config.terraform_dir
 
-    # Validate resource type in allow list
-    res_type = tf_address.split(".")[0] if "." in tf_address else ""
+    # Validate resource type in allow list (supports nested module.X prefixes)
+    res_type = _extract_resource_type(tf_address)
     if res_type not in ALLOWED_RESOURCE_TYPES:
         msg = f"Resource type '{res_type}' not in ALLOWED_RESOURCE_TYPES"
         logger.warning(json.dumps({"event": "tf_edit_blocked", "reason": msg}))
         return False, msg
 
-    # Backup all .tf files for revert
-    tf_path = Path(tf_dir)
-    backups: dict[str, str] = {}
-    for tf_file in tf_path.glob("*.tf"):
-        backups[str(tf_file)] = tf_file.read_text()
+    # Backup all .tf files recursively for atomic revert
+    backups = snapshot_tf_tree(tf_dir)
 
     # Apply the edit
     if action == "delete":
@@ -440,11 +614,19 @@ def apply_and_verify(
         ok = apply_delete(tf_dir, tf_address, reason=reason)
     elif action == "resize":
         new_type = recommendation.get("new_instance_type", "t3.nano")
-        ok = apply_resize(tf_dir, tf_address, new_type)
+        ok = apply_resize(
+            tf_dir,
+            tf_address,
+            new_type,
+            attribute=recommendation.get("attribute", ""),
+            new_address=recommendation.get("new_address", ""),
+            hcl_refactor_bin=getattr(config, "hcl_refactor_bin", ""),
+        )
     else:
         return False, f"Unsupported action: {action}"
 
     if not ok:
+        restore_tf_tree(tf_dir, backups)
         return False, f"Failed to apply {action} to {tf_address}"
 
     # Format
@@ -460,9 +642,7 @@ def apply_and_verify(
                 }
             )
         )
-        # Revert
-        for fpath, content in backups.items():
-            Path(fpath).write_text(content)
+        restore_tf_tree(tf_dir, backups)
         create_audit_log(
             config,
             event_type="terraform_edit_reverted",
@@ -479,9 +659,7 @@ def apply_and_verify(
     # Plan
     plan_output = run_terraform_plan(tf_dir)
     if plan_output is None:
-        # Revert on plan failure too
-        for fpath, content in backups.items():
-            Path(fpath).write_text(content)
+        restore_tf_tree(tf_dir, backups)
         create_audit_log(
             config,
             event_type="terraform_edit_reverted",

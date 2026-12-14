@@ -71,3 +71,8 @@ secrets.yaml
 *.log
 logs/
 backups/
+
+# ── Go Compiled Binaries ─────────────────────────────────────
+agent/hclrefactor/costpilot-hcl-refactor
+*.exe
+*.out

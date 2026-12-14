@@ -29,7 +29,8 @@ from agent.db import (
 )
 from agent.github_pr import check_duplicate_pr, create_pr
 from agent.guardrails import validate_recommendation
-from agent.terraform_fixer import apply_and_verify
+from agent.load_verifier import run_pre_pr_load_verification
+from agent.terraform_fixer import apply_and_verify, restore_tf_tree, snapshot_tf_tree
 
 logger = logging.getLogger("costpilot")
 
@@ -148,7 +149,7 @@ def process_finding(
         result["status"] = "ignored"
         return result
 
-    # --- Step 4: Terraform fix ---
+    # --- Step 4: Terraform AST fix ---
     if not tf_address:
         logger.warning(
             json.dumps(
@@ -161,6 +162,7 @@ def process_finding(
         result["status"] = "skipped_no_tf_address"
         return result
 
+    tf_snapshot = snapshot_tf_tree(config.terraform_dir)
     tf_ok, plan_output = apply_and_verify(
         config, tf_address, action, finding, recommendation
     )
@@ -186,6 +188,79 @@ def process_finding(
         result["status"] = "terraform_failed"
         result["error"] = plan_output
         return result
+
+    # --- Step 4.5: Pre-PR Ephemeral Staging + k6 P99 Latency Verification Gate ---
+    load_cfg = (finding.get("metrics") or {}).get("load_verification") or {}
+    staging_dir = load_cfg.get("staging_tf_dir") or getattr(config, "staging_tf_dir", "")
+    baseline_url = load_cfg.get("baseline_url")
+    candidate_url = load_cfg.get("candidate_url")
+
+    if action == "resize" and (staging_dir or (baseline_url and candidate_url)):
+        try:
+            load_result = run_pre_pr_load_verification(
+                baseline_url=baseline_url,
+                candidate_url=candidate_url,
+                staging_tf_dir=staging_dir or None,
+                staging_tf_vars=load_cfg.get("tf_vars"),
+                replay_requests=load_cfg.get("replay_requests"),
+                vus=int(load_cfg.get("vus", 6)),
+                iterations=int(load_cfg.get("iterations", 60)),
+                max_p99_degradation_pct=float(
+                    getattr(config, "max_p99_degradation_pct", 5.0)
+                ),
+            )
+        except Exception as exc:
+            restore_tf_tree(config.terraform_dir, tf_snapshot)
+            create_audit_log(
+                config,
+                event_type="pr_aborted_load_harness_error",
+                resource_id=resource_id,
+                finding_id=finding_id,
+                recommendation_id=rec_id,
+                details={"error": str(exc)},
+            )
+            update_finding_status(config, finding_id, "ignored")
+            result["status"] = "aborted_load_error"
+            result["error"] = str(exc)
+            return result
+
+        recommendation = {**recommendation, "load_verification": load_result.to_dict()}
+        if not load_result.passed:
+            restore_tf_tree(config.terraform_dir, tf_snapshot)
+            logger.warning(
+                json.dumps(
+                    {
+                        "event": "pr_aborted_p99_regression",
+                        "finding_id": str(finding_id),
+                        "abort_reason": load_result.abort_reason,
+                        "p99_degradation_pct": load_result.p99_degradation_pct,
+                        "error_rate_delta": load_result.error_rate_delta,
+                    }
+                )
+            )
+            create_audit_log(
+                config,
+                event_type="pr_aborted_p99_regression",
+                resource_id=resource_id,
+                finding_id=finding_id,
+                recommendation_id=rec_id,
+                details=load_result.to_dict(),
+            )
+            update_finding_status(config, finding_id, "ignored")
+            result["status"] = "aborted_p99_regression"
+            result["abort_reason"] = load_result.abort_reason
+            result["load_verification"] = load_result.to_dict()
+            return result
+
+        create_audit_log(
+            config,
+            event_type="pre_pr_load_verified",
+            resource_id=resource_id,
+            finding_id=finding_id,
+            recommendation_id=rec_id,
+            details=load_result.to_dict(),
+        )
+        result["load_verification"] = load_result.to_dict()
 
     # --- Step 5: GitHub PR ---
     # Check for duplicate PRs before creating

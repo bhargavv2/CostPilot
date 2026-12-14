@@ -492,6 +492,83 @@ async function runAsyncChatbotTests(): Promise<void> {
     }
   });
 
+  // ---------------------------------------------------------------------------
+  // 5. AST moved {}, 30-90d Dependency Graph & Pre-PR P99 Verification Gates
+  // ---------------------------------------------------------------------------
+  test("Terraform security blocks deletion on active 90d Dependency Graph proof", () => {
+    assert.throws(
+      () =>
+        buildArchitectureChangeBundle({
+          accountId: "112233445566",
+          region: "us-east-1",
+          layer: "Compute",
+          legacyService: "1x EC2 m5.large (Day-30 Cron)",
+          recommendedService: "Remove instance",
+          legacyCost: 70,
+          recommendedCost: 0,
+          improvementSummary: "Decommission low-CPU node",
+          isDeletionProposal: true,
+          dependencyProof: {
+            lookbackDays: 90,
+            activeSgConnections: 1,
+            iamRoleAssumptions: 1,
+            dnsResolutions: 0,
+            periodicCronDetected: true,
+          },
+        }),
+      /Blocked deletion: active dependency proof/
+    );
+  });
+
+  test("Pre-PR P99 Gate aborts PR when candidate P99 degrades > 5% and passes within budget", () => {
+    assert.throws(
+      () =>
+        buildArchitectureChangeBundle({
+          accountId: "112233445566",
+          region: "us-east-1",
+          layer: "Compute",
+          legacyService: "m6i.large",
+          recommendedService: "t3.medium",
+          legacyCost: 70,
+          recommendedCost: 30,
+          improvementSummary: "Downsize burst instance",
+          loadVerification: {
+            baselineP99Ms: 18.4,
+            candidateP99Ms: 44.6,
+            baselineErrorRate: 0,
+            candidateErrorRate: 0.024,
+            engine: "k6",
+          },
+        }),
+      /Aborted PR: P99 degraded/
+    );
+
+    const movedBundle = buildArchitectureChangeBundle({
+      accountId: "112233445566",
+      region: "us-east-1",
+      layer: "Database",
+      legacyService: "db.m5.xlarge",
+      recommendedService: "db.t4g.medium",
+      legacyCost: 240,
+      recommendedCost: 95,
+      improvementSummary: "In-place module refactor preserving RDS state",
+      refactorFromAddress: "aws_db_instance.primary",
+      refactorToAddress: "module.core_db.aws_db_instance.primary",
+      loadVerification: {
+        baselineP99Ms: 20.0,
+        candidateP99Ms: 20.6,
+        baselineErrorRate: 0,
+        candidateErrorRate: 0,
+        engine: "k6",
+      },
+    });
+    assert.ok(movedBundle.movesHcl?.includes("moved {"));
+    assert.ok(movedBundle.movesHcl?.includes("to   = module.core_db.aws_db_instance.primary"));
+    assert.equal(movedBundle.pr.ci_checks.ast_moved, "passed");
+    assert.equal(movedBundle.pr.ci_checks.p99_gate, "passed");
+    assert.equal(movedBundle.pr.ci_checks.p99_delta_pct, 3);
+  });
+
   console.log(`\nAll ${passed} dashboard verification tests passed.`);
 }
 

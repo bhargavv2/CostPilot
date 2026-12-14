@@ -369,5 +369,30 @@ class TestBaseScannerHelpers(unittest.TestCase):
         self.assertEqual(BaseScanner._get_tf_address(tags), "aws_instance.web")
 
 
+class TestFailureBenchmarkAndMultiAccountTraps(unittest.TestCase):
+    """Tests Cross-AZ/NAT traps, multi-account read-only audit, and failure benchmark."""
+
+    def test_cross_az_and_nat_gateway_traps_detected(self) -> None:
+        from scanner.main import analyze_network_transfer_traps
+
+        traps = analyze_network_transfer_traps(
+            [
+                {"action": "ACCEPT", "src_az": "us-east-1a", "dst_az": "us-east-1b", "bytes": 10_000 * (1024**3)},
+                {"action": "ACCEPT", "via_nat_gateway": True, "dst_service": "s3", "bytes": 5_000 * (1024**3)},
+            ]
+        )
+        types = {t["trap_type"] for t in traps}
+        self.assertIn("cross_az_data_transfer", types)
+        self.assertIn("nat_gateway_s3_egress_spike", types)
+
+    def test_reproducible_failure_benchmark_catches_all_five_traps(self) -> None:
+        from scanner.main import run_benchmark_suite
+
+        report = run_benchmark_suite()
+        self.assertEqual(report["total_cases"], 5)
+        self.assertEqual(report["costpilot_caught_count"], 5)
+        self.assertEqual(report["catch_rate_pct"], 100.0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,23 @@
 import { AuditLogEntry, PRSummary, ResourceType } from "./types";
 import { round2, sanitizeForAi, toTfSafeName } from "./aws-pricing";
 
+export interface DependencyProofSummary {
+  lookbackDays: number;
+  activeSgConnections: number;
+  iamRoleAssumptions: number;
+  dnsResolutions: number;
+  periodicCronDetected?: boolean;
+  failoverStandbyDetected?: boolean;
+}
+
+export interface LoadVerificationMetrics {
+  baselineP99Ms: number;
+  candidateP99Ms: number;
+  baselineErrorRate?: number;
+  candidateErrorRate?: number;
+  engine?: "k6" | "python-http";
+}
+
 export interface ArchitectureApprovalInput {
   accountId: string;
   region: string;
@@ -12,6 +29,11 @@ export interface ArchitectureApprovalInput {
   improvementSummary: string;
   targetHcl?: string;
   isProtected?: boolean;
+  isDeletionProposal?: boolean;
+  refactorFromAddress?: string;
+  refactorToAddress?: string;
+  dependencyProof?: DependencyProofSummary;
+  loadVerification?: LoadVerificationMetrics;
 }
 
 export interface SecurityCheckResult {
@@ -26,6 +48,7 @@ export interface TerraformProposalBundle {
   allPassed: boolean;
   blockedReason?: string;
   hclContent: string;
+  movesHcl?: string;
   diffHcl: string;
   terraformPlan: string;
   filePath: string;
@@ -33,6 +56,8 @@ export interface TerraformProposalBundle {
   pr: PRSummary;
   auditLogs: AuditLogEntry[];
 }
+
+const TF_ADDRESS_REGEX = /^(?:module\.[a-zA-Z_][a-zA-Z0-9_-]*\.)*[a-z][a-z0-9_]*\.[a-zA-Z_][a-zA-Z0-9_-]*$/;
 
 const REGION_REGEX = /^[a-z]{2}-[a-z]+-\d+$/;
 const ACCOUNT_ID_REGEX = /^\d{12}$/;
@@ -118,6 +143,55 @@ export function verifyTerraformSecurity(input: ArchitectureApprovalInput): {
     detail: "Routed via Terraform Pull Request & GitHub Actions plan before AWS apply.",
   });
 
+  if (input.isDeletionProposal && input.dependencyProof) {
+    const dp = input.dependencyProof;
+    const hasActiveDeps =
+      dp.lookbackDays < 30 ||
+      dp.activeSgConnections > 0 ||
+      dp.iamRoleAssumptions > 0 ||
+      dp.dnsResolutions > 0 ||
+      Boolean(dp.periodicCronDetected) ||
+      Boolean(dp.failoverStandbyDetected);
+    checks.push({
+      ruleId: "TF-GRAPH-001",
+      name: "30-90d VPC Flow + CloudTrail + Route53 Dependency Proof",
+      passed: !hasActiveDeps,
+      detail: hasActiveDeps
+        ? `Blocked deletion: active dependency proof (${dp.activeSgConnections} SG flows, ${dp.iamRoleAssumptions} IAM assumptions, ${dp.dnsResolutions} DNS queries, lookback=${dp.lookbackDays}d).`
+        : `Verified zero SG flows, IAM role assumptions, and Route53 hits over ${dp.lookbackDays} days.`,
+    });
+  }
+
+  if (input.loadVerification) {
+    const lv = input.loadVerification;
+    const baseP99 = Math.max(lv.baselineP99Ms, 0.01);
+    const p99DeltaPct = round2(((lv.candidateP99Ms - lv.baselineP99Ms) / baseP99) * 100);
+    const errDelta = (lv.candidateErrorRate ?? 0) - (lv.baselineErrorRate ?? 0);
+    const passedLoad = p99DeltaPct <= 5.0 && errDelta <= 0;
+    checks.push({
+      ruleId: "TF-LOAD-001",
+      name: "Pre-PR Ephemeral Staging k6 P99 Latency Gate (<= +5%)",
+      passed: passedLoad,
+      detail: passedLoad
+        ? `Verified via ${lv.engine || "k6"}: P99 delta ${p99DeltaPct >= 0 ? "+" : ""}${p99DeltaPct}% (${lv.baselineP99Ms}ms -> ${lv.candidateP99Ms}ms), error delta 0%.`
+        : `Aborted PR: P99 degraded ${p99DeltaPct >= 0 ? "+" : ""}${p99DeltaPct}% or error rate rose (+${(errDelta * 100).toFixed(2)}%).`,
+    });
+  }
+
+  if (input.refactorFromAddress && input.refactorToAddress) {
+    const validAddrs =
+      TF_ADDRESS_REGEX.test(input.refactorFromAddress.trim()) &&
+      TF_ADDRESS_REGEX.test(input.refactorToAddress.trim());
+    checks.push({
+      ruleId: "TF-AST-MOVED",
+      name: "Deterministic HCL AST & moved {} State Preservation",
+      passed: validAddrs,
+      detail: validAddrs
+        ? `Generated moved {} block (${input.refactorFromAddress} -> ${input.refactorToAddress}) to prevent destroy+recreate.`
+        : "Invalid Terraform address format for deterministic moved {} block generation.",
+    });
+  }
+
   const failed = checks.find((c) => !c.passed);
   return {
     checks,
@@ -202,14 +276,34 @@ export function buildArchitectureChangeBundle(
         .join("\n")
     : defaultHcl;
 
+  const movesHcl =
+    input.refactorFromAddress && input.refactorToAddress
+      ? [
+          `# Auto-generated deterministic moved {} block to preserve production state`,
+          `moved {`,
+          `  from = ${input.refactorFromAddress.trim()}`,
+          `  to   = ${input.refactorToAddress.trim()}`,
+          `}`,
+        ].join("\n")
+      : undefined;
+
   const diffHcl = [
     `- # Legacy ${input.layer}: ${cleanLegacy} ($${input.legacyCost.toFixed(2)}/mo)`,
     `+ # [CostPilot Approved Redesign] ${cleanRec} ($${input.recommendedCost.toFixed(2)}/mo)`,
     `+ # Expected Monthly Savings: -$${savings.toFixed(2)}/mo`,
-    `+ # Security Checks: 5/5 passed (human merge required before terraform apply)`,
+    `+ # Security Checks: ${security.checks.length}/${security.checks.length} passed (human merge required before terraform apply)`,
+    ...(movesHcl ? ["", ...movesHcl.split("\n").map((l) => `+ ${l}`)] : []),
     ``,
     ...hclContent.split("\n").slice(0, 18).map((l) => `+ ${l}`),
   ].join("\n");
+
+  const p99Delta = input.loadVerification
+    ? round2(
+        ((input.loadVerification.candidateP99Ms - input.loadVerification.baselineP99Ms) /
+          Math.max(input.loadVerification.baselineP99Ms, 0.01)) *
+          100
+      )
+    : undefined;
 
   const terraformPlan = [
     `Terraform will perform the following validated actions:`,
@@ -243,7 +337,15 @@ export function buildArchitectureChangeBundle(
     created_at: now,
     terraform_plan: terraformPlan,
     diff_hcl: diffHcl,
-    ci_checks: { validate: "passed", plan: "passed", security_scan: "passed" },
+    ci_checks: {
+      validate: "passed",
+      plan: "passed",
+      security_scan: "passed",
+      ast_moved: movesHcl ? "passed" : "n/a",
+      p99_gate: input.loadVerification ? "passed" : "n/a",
+      dep_graph: input.dependencyProof ? "passed" : "n/a",
+      ...(p99Delta !== undefined ? { p99_delta_pct: p99Delta } : {}),
+    },
   };
 
   const auditLogs: AuditLogEntry[] = [
@@ -286,6 +388,7 @@ export function buildArchitectureChangeBundle(
     securityChecks: security.checks,
     allPassed: true,
     hclContent,
+    ...(movesHcl ? { movesHcl } : {}),
     diffHcl,
     terraformPlan,
     filePath,

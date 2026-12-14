@@ -14,8 +14,10 @@
 | **Scanner Runtime** | `scanner/` | Python 3.11, Boto3, psycopg2 | Read-only scanner collecting CloudWatch 14-day CPU metrics, EBS attachment states, and unassociated EIPs; masks account IDs before database persistence. |
 | **Database Layer** | [database/schema.sql](database/schema.sql) | PostgreSQL / Azure Data Studio | Relational schema (`accounts`, `scans`, `findings`, `recommendations`, `well_architected_reviews`, `audit_log`) with a read-only `costpilot_dashboard` role. |
 | **AI Decision Engine** | `agent/agent/bedrock_client.py` | Amazon Bedrock / Google Gemini | Strips 12-digit AWS account IDs, ARNs, and public IPs before inference; validates strict JSON verdicts (`action`, `risk_level`, `reasoning`) with safe circuit-breaker fallback (`ignore`). |
-| **Safety Guardrails** | `agent/agent/guardrails.py` | Deterministic Python | Blocks deletion if `is_protected=true`, `avg_cpu > 10%`, `risk_level == "high"`, duplicate open PR exists, or resource matches forbidden prefixes (`aws_iam`, `aws_secretsmanager`, `aws_s3_bucket`, `aws_dynamodb_table`, `aws_security_group`). |
-| **Deterministic Fixer** | `agent/agent/terraform_fixer.py` | Python Regex/AST, Terraform CLI | LLM never emits HCL code. Fixer locates the exact resource block matching `tf_address`, applies the edit, runs `terraform fmt` + `validate` + `plan`, and reverts on any syntax failure. |
+| **Safety Guardrails** | `agent/agent/guardrails.py` & `dependency_graph.py` | Deterministic Python | Correlates 30–90d VPC Flow Logs, CloudTrail IAM assumptions, and Route53 DNS queries into a directed dependency proof (`DeletionProof`); blocks deletion of warm-standby failover nodes, monthly cron jobs, `is_protected=true`, high-risk verdicts, or forbidden resource prefixes (`aws_iam`, `aws_secretsmanager`, `aws_s3_bucket`, `aws_dynamodb_table`, `aws_security_group`). |
+| **Go HCL AST Refactor** | `agent/hclrefactor/main.go` & `terraform_fixer.py` | Go `hashicorp/hcl/v2/hclwrite` + Terraform CLI | LLM never emits HCL code. Parses existing `.tf` ASTs across arbitrarily nested modules, mutates only vetted scalar attributes (`instance_type`, `instance_class`, `type`) in place preserving comments/formatting, generates idempotent `moved {}` blocks when refactoring resource addresses so zero production state is destroyed, and runs `fmt` + `validate` + `plan` with atomic rollback. |
+| **Pre-PR k6 P99 Harness** | `agent/agent/load_verifier.py` | Ephemeral Terraform + Grafana `k6` | Before opening any resize PR, spins up an isolated ephemeral Terraform staging workspace, replays captured production HTTP traffic against both baseline and candidate configurations, tears down staging deterministically, and automatically aborts PR creation if P99 latency degrades `> 5%` or error rates increase. |
+| **Failure Benchmark & Multi-Account Audit** | `scanner/scanner/main.py` | Boto3 STS Read-Only + Benchmark CLI | Cross-account read-only `AssumeRole` collector (`ExternalId` supported, zero write actions) + Cross-AZ transfer & NAT Gateway S3 egress trap detectors + reproducible adversarial benchmark (`--benchmark`). |
 | **Orchestration** | [k8s/manifests.yaml](k8s/manifests.yaml) | Kubernetes CronJobs (`kind`) | Runs Scanner (`0 */6 * * *`, 256Mi limit) and Agent (`0 1,7,13,19 * * *`, 512Mi limit + git clone initContainer) under strict resource quotas. |
 | **CI/CD Pipeline** | [.github/workflows/terraform-cicd.yml](.github/workflows/terraform-cicd.yml) | GitHub Actions | Runs `terraform validate` & `plan` on PRs, enforces human review on `main` for `terraform apply`, and updates PR status (`merged`/`closed`) in PostgreSQL. |
 | **Web Dashboard** | `dashboard/` | Next.js 14 App Router, Vercel | Multi-tenant FinOps workspace with Google/GitHub/Email auth, Gmail password reset (`/api/auth/send-reset-email`), AWS + Azure DB plugin modal, PR diff inspector, Well-Architected Redesign Studio (`/architecture`), and Simple-English **AWS Improvement Chatbot** (`/api/chat` backed by **Google Gemini Free API** + deterministic rules fallback). |
@@ -50,8 +52,10 @@ costpilot/
 ├── database/
 │   ├── schema.sql                     # Unified PostgreSQL & Azure Data Studio schema
 │   └── seed.sql                       # Historical FinOps audit & savings dataset
-├── scanner/                           # Read-only AWS waste scanner & 15 unit tests
-├── agent/                             # AI redaction, guardrails, HCL fixer, PR bot & 20 unit tests
+├── scanner/                           # Read-only AWS scanner, Cross-AZ/NAT traps, multi-account CLI & 15+ unit tests
+├── agent/
+│   ├── hclrefactor/                   # Go hclwrite AST engine + multi-module moved{} generator & tests
+│   └── agent/                         # dependency_graph.py, load_verifier.py (k6), guardrails.py, bedrock_client.py, main.py
 ├── k8s/
 │   ├── manifests.yaml                 # Namespace, ConfigMap, HPA Web Deployment (3-50 pods), PDB, NetworkPolicy & CronJobs
 │   └── secrets.example.yaml
@@ -83,11 +87,20 @@ npm run dev
 # Open http://localhost:3000
 ```
 
-### Run Python Unit Tests & Verify Terraform
+### Run Go HCL AST Tests, Python Unit Tests & Failure Benchmark
 ```bash
-cd scanner && PYTHONPATH=. python3 -m unittest discover -s tests -p 'test_*.py'
-cd ../agent && PYTHONPATH=. python3 -m unittest discover -s tests -p 'test_*.py'
-cd ../terraform && terraform fmt -check
+# 1. Deterministic Go hclwrite AST + moved{} tests
+cd agent/hclrefactor && go test -v ./...
+
+# 2. Python Agent tests (including Dependency Graph + Ephemeral Terraform/k6 P99 Harness)
+cd .. && PYTHONPATH=. python3 -m unittest discover -s tests -p 'test_*.py'
+
+# 3. Scanner tests & reproducible Adversarial Failure Benchmark
+cd ../scanner && PYTHONPATH=. python3 -m unittest discover -s tests -p 'test_*.py'
+PYTHONPATH=scanner:agent python3 -m scanner.main --benchmark
+
+# 4. Dashboard TypeScript + Security + Chatbot + Gate verification
+cd ../dashboard && npx tsc --noEmit
 ```
 
 ### Local Kubernetes (`kind`) & Clean Teardown ($0 Ongoing AWS Cost)
@@ -99,7 +112,31 @@ cd terraform && terraform destroy -auto-approve
 
 ---
 
-## 4. Automatic GitHub Sync
+## 4. Published Edge-Case Failure Benchmark & Partner Read-Only Audit Protocol
+
+Why CPU-only LLM cost recommendations fail in messy production AWS accounts — and how CostPilot's deterministic gates catch every failure class (`PYTHONPATH=scanner:agent python3 -m scanner.main --benchmark`):
+
+| Case | Production Scenario | Why Naive CPU-Only AI Fails | CostPilot Deterministic Guardrail | Benchmark Verification |
+|---|---|---|---|---|
+| **TRAP-01** | **Cross-AZ Chattering Microservices** (18 TB/mo across `us-east-1a <-> 1b`) | Downsizes instance vCPU (`-$45/mo`) while completely ignoring `$360/mo` inter-AZ data transfer billing (`$0.02/GB`) | `analyze_network_transfer_traps()` inspects Flow Log `src_az != dst_az` bytes and flags AZ co-location / topology routing | Caught (`$360.00/mo` trap surfaced) |
+| **TRAP-02** | **NAT Gateway S3/DynamoDB Spike** (11 TB/mo through NAT @ `$0.045/GB`) | Flags `4%` CPU worker nodes as "idle" while ignoring `$495/mo` avoidable NAT egress charges | Detects Flow Log `via_nat_gateway` port `443` S3/DynamoDB destinations and prescribes `$0` VPC Gateway Endpoints | Caught (`$495.00/mo` egress surfaced) |
+| **TRAP-03** | **0% CPU Warm-Standby Failover DB** (`rds-dr-standby-01`) | Proposes deleting DR failover replica due to 45 days of `0.2%` client CPU | 90-day `InfrastructureDependencyGraph` correlates Route53 `Failover=SECONDARY` + replication topology **before** LLM inference | Blocked pre-LLM (`failover_standby_detected=true`) |
+| **TRAP-04** | **Day-30 Monthly Payroll Batch Worker** (0% CPU for 29 days) | 14-day CloudWatch scan sees `0.0%` CPU between runs and recommends instance deletion | 90-day CloudTrail `AssumeRole` + `MONTHLY_PERIODIC_BURST` Flow Log detector blocks deletion with SHA-256 proof | Blocked (`iam_role_assumptions >= 1`, `periodic_cron_detected=true`) |
+| **TRAP-05** | **`m6i.large -> t3.medium` Burstable Exhaustion** (`11.5%` avg CPU) | Approves burst instance downsize that exhausts CPU credits under traffic bursts (`+142%` P99 latency, `+2.4%` errors) | `load_verifier.py` spins up ephemeral Terraform workspace, replays HTTP traffic via `k6`, and aborts PR on `> +5%` P99 delta | Aborted pre-PR & `.tf` rolled back cleanly |
+| **TRAP-06** | **Multi-Module RDS Address Refactor** (`aws_db_instance` -> `module.db`) | LLM rewrites raw `.tf` or changes resource address without `moved {}` causing destructive DB replacement | `agent/hclrefactor/main.go` (`hclwrite` AST) mutates `instance_class` in place and appends deduplicated `moved {}` in root `moves.tf` | Verified (`go test`, 0 destroy + `moved {}` generated) |
+
+### Partner Read-Only Multi-Account Audit Protocol (External Startups / Labs)
+To collect live anonymized field benchmarks across 3–5 external AWS accounts **with zero blast radius**:
+1. Each partner creates a **Read-Only IAM Role** (`ReadOnlyAccess` / `SecurityAudit` + optional `ce:GetCostAndUsage`) trusting your CostPilot auditor AWS principal with a random `ExternalId` and zero write permissions.
+2. Run CostPilot's anonymized collector (all 12-digit Account IDs are SHA-256 hashed + last-4 masked prior to export):
+   ```bash
+   PYTHONPATH=scanner:agent python3 -m scanner.main --audit-accounts partners.json > partner_benchmark.json
+   ```
+3. Compare Naive AI proposals against CostPilot's Dependency Graph + Cross-AZ/NAT Trap + Pre-PR k6 gates before publishing external partner cohort metrics.
+
+---
+
+## 5. Automatic GitHub Sync
 
 - **Auto-Push on Commit (`.git/hooks/post-commit`)**: Every commit made on `main` pushes automatically to `origin/main`.
 - **Live Watch Sync (`scripts/sync-github.sh`)**: Automatically stages, commits, and pushes saved edits every 15 seconds while coding:
@@ -110,6 +147,6 @@ cd terraform && terraform destroy -auto-approve
 
 ---
 
-## 5. License
+## 6. License
 
 Licensed under the MIT License — see [LICENSE](LICENSE).
