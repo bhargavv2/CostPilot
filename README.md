@@ -150,3 +150,10 @@ To collect live anonymized field benchmarks across 3–5 external AWS accounts *
 ## 6. License
 
 Licensed under the MIT License — see [LICENSE](LICENSE).
+
+---
+
+## Author
+
+**Bhargav Tanguturi** — AWS Certified Solutions Architect – Associate · Cloud, DevOps & Applied AI Engineer  
+[Portfolio](https://bhargav-portfolio-nine-theta.vercel.app) · [GitHub](https://github.com/bhargavv2) · [LinkedIn](https://www.linkedin.com/in/bhargav-tanguturi-5b36b6240) · [Email](mailto:bhargavtanguturi2@gmail.com)
