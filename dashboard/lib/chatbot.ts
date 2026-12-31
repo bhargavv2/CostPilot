@@ -142,7 +142,11 @@ export function clearChatbotCache(): void {
 // ---------------------------------------------------------------------------
 
 export function redactChatbotText(text: string): string {
-  return sanitizeForAi(text || "")
+  if (!text) return "";
+  if (!/(?:\d|AKIA|ASIA|arn:aws:|postgres)/i.test(text)) {
+    return text;
+  }
+  return sanitizeForAi(text)
     .replace(/\b(AKIA|ASIA)[A-Z0-9]{16}\b/g, "AKIA****REDACTED")
     .replace(/arn:aws:[a-z0-9-]+:[a-z0-9-]*:\d{12}:[^\s,;)"']+/gi, "arn:aws:****:redacted")
     .replace(/postgres(?:ql)?:\/\/[^\s"'`]+/gi, "postgresql://redacted");
@@ -879,7 +883,6 @@ export async function runCostPilotChatbot(params: {
     : DEFAULT_CHAT_PROMPTS.slice(0, 3);
 
   const sanitizedQuestion = redactChatbotText(cleanQuestion);
-  const sanitizedContextJson = redactChatbotText(JSON.stringify(params.context));
   const apiKey = (params.geminiApiKey || "").trim();
 
   // Check bounded cache only for live Gemini single-turn calls (bypassed cleanly on multi-turn history)
@@ -894,6 +897,7 @@ export async function runCostPilotChatbot(params: {
   }
 
   if (apiKey) {
+    const sanitizedContextJson = redactChatbotText(JSON.stringify(params.context));
     const preferred = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
     const candidateModels = Array.from(new Set([preferred, "gemini-2.0-flash"]));
     const contents: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }> = history

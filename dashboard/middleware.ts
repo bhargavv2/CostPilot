@@ -39,19 +39,24 @@ export async function middleware(req: NextRequest) {
     const decision = await checkApiRateLimit(pathname, clientIp);
 
     if (!decision.allowed) {
+      const status = decision.failClosed ? 503 : 429;
       const blocked = NextResponse.json(
         {
           ok: false,
-          code: "RATE_LIMIT_EXCEEDED",
-          error: `Too many requests to ${decision.tier}. Retry after ${decision.retryAfterSeconds}s.`,
+          code: decision.failClosed ? "RATE_LIMITER_UNAVAILABLE" : "RATE_LIMIT_EXCEEDED",
+          error: decision.failClosed
+            ? `Distributed security rate limiter unavailable for ${decision.tier}. Retry after ${decision.retryAfterSeconds}s.`
+            : `Too many requests to ${decision.tier}. Retry after ${decision.retryAfterSeconds}s.`,
           retryAfterSeconds: decision.retryAfterSeconds,
+          backend: decision.backend,
         },
-        { status: 429 }
+        { status }
       );
       blocked.headers.set("Retry-After", String(decision.retryAfterSeconds));
       blocked.headers.set("X-RateLimit-Limit", String(decision.limit));
       blocked.headers.set("X-RateLimit-Remaining", "0");
       blocked.headers.set("X-RateLimit-Reset", String(Math.floor(decision.resetAtMs / 1000)));
+      blocked.headers.set("X-RateLimit-Backend", decision.backend);
       return applySecurityHeaders(blocked);
     }
 
@@ -59,6 +64,7 @@ export async function middleware(req: NextRequest) {
     res.headers.set("X-RateLimit-Limit", String(decision.limit));
     res.headers.set("X-RateLimit-Remaining", String(decision.remaining));
     res.headers.set("X-RateLimit-Reset", String(Math.floor(decision.resetAtMs / 1000)));
+    res.headers.set("X-RateLimit-Backend", decision.backend);
     return applySecurityHeaders(res);
   }
 

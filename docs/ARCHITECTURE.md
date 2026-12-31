@@ -1,36 +1,85 @@
-# CostPilot Architecture & Performance Engineering Reference
+# CostPilot Architecture, Governance & Onboarding Reference
 
 ## 1. System Architecture Overview
 
 CostPilot separates read-only cloud telemetry collection, AI-assisted analysis, deterministic Terraform HCL refactoring, and GitOps approval into isolated security domains:
 
-1. **Control Plane (`dashboard/` — Next.js 14 App Router)**
-   - **Authentication & RBAC:** NextAuth JWT sessions (8h TTL), Google/GitHub OAuth, salted `scrypt` (`N=16384, r=8, p=1`) email auth with 5-attempt / 15-minute lockout, and single-use `jti`-tracked password reset tokens.
-   - **Middleware Edge Gate ([middleware.ts](file:///Users/bhargav_29/Downloads/costpilot/dashboard/middleware.ts)):** Module-hoisted security headers (CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`) and distributed Redis Lua rate limiting with circuit-breaker failover ([rate-limit.ts](file:///Users/bhargav_29/Downloads/costpilot/dashboard/lib/rate-limit.ts)).
+1. **Control Plane (`dashboard/` — Next.js 15.5.31 App Router + React 18)**
+   - **Authentication & RBAC:** NextAuth `4.24.15` JWE sessions (8h TTL), Google/GitHub OAuth, salted `scrypt` (`N=16384, r=8, p=1`) email auth with 5-attempt / 15-minute lockout, and atomic single-use `jti`-tracked password reset tokens.
+   - **Middleware Edge Gate ([middleware.ts](file:///Users/bhargav_29/Downloads/costpilot/dashboard/middleware.ts)):** Module-hoisted security headers (CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`) and endpoint-specific distributed Redis Lua rate limiting ([rate-limit.ts](file:///Users/bhargav_29/Downloads/costpilot/dashboard/lib/rate-limit.ts)).
    - **Resilient Upstreams ([resilience.ts](file:///Users/bhargav_29/Downloads/costpilot/dashboard/lib/resilience.ts)):** Per-service `CircuitBreaker` state machines (`awsEc2`, `awsCloudWatch`, `awsCostExplorer`, `awsBedrock`, `geminiAi`, `githubApi`), bounded timeouts, and exponential backoff with full jitter.
-   - **Observability ([telemetry.ts](file:///Users/bhargav_29/Downloads/costpilot/dashboard/lib/telemetry.ts), [/api/metrics](file:///Users/bhargav_29/Downloads/costpilot/dashboard/app/api/metrics/route.ts), [grafana-dashboard.json](file:///Users/bhargav_29/Downloads/costpilot/docs/grafana-dashboard.json)):** W3C `traceparent` / `X-Trace-Id` propagation, optional OTLP/HTTP trace export, and Prometheus `text/plain; version=0.0.4` metrics.
+   - **Observability ([telemetry.ts](file:///Users/bhargav_29/Downloads/costpilot/dashboard/lib/telemetry.ts), [/api/metrics](file:///Users/bhargav_29/Downloads/costpilot/dashboard/app/api/metrics/route.ts), [grafana-dashboard.json](file:///Users/bhargav_29/Downloads/costpilot/docs/grafana-dashboard.json)):** W3C `traceparent` / `X-Trace-Id` propagation, optional OTLP/HTTP trace export, authenticated Prometheus `text/plain; version=0.0.4` scrape endpoint (`METRICS_SCRAPE_TOKEN` / admin session), and O(1) circular span buffer.
 
 2. **Scanner & Deterministic Agent (`scanner/`, `agent/`, `agent/hclrefactor/`)**
    - **Scanner (`scanner/`):** Bounded CloudWatch `GetMetricData` batches (50 instances per HTTP call) and transactional multi-row `execute_values` inserts ([create_findings_batch](file:///Users/bhargav_29/Downloads/costpilot/scanner/scanner/db.py)).
-   - **Dependency Graph (`agent/agent/dependency_graph.py`):** $O(\deg(v))$ indexed 30–90 day correlation across VPC Flow Logs, CloudTrail, Route53 DNS, and failover standby topology before allowing any deletion proposal.
+   - **Dependency Graph (`agent/agent/dependency_graph.py`):** Indexed 30–90 day correlation across VPC Flow Logs, CloudTrail, Route53 DNS, and failover standby topology before allowing any deletion proposal.
    - **Go `hclwrite` AST Engine (`agent/hclrefactor/`):** Mutates targeted resource attributes across nested modules and emits deduplicated `moved {}` blocks without destroying stateful databases/instances.
-   - **Pre-PR k6 Gate (`agent/agent/load_verifier.py`):** Replays HTTP traffic against ephemeral Terraform staging and aborts PR creation if P99 latency degrades `> 5%` or error rate increases.
+   - **Pre-PR k6 Gate (`agent/agent/load_verifier.py`):** Replays HTTP traffic against ephemeral Terraform staging and aborts PR creation if P99 latency degrades `> 5%` or error rate rises.
 
-3. **Data Layer (`database/schema.sql`, [db.ts](file:///Users/bhargav_29/Downloads/costpilot/dashboard/lib/db.ts))**
-   - Tenant-scoped queries filtered strictly by normalized `owner_email`.
-   - Independent CTE aggregation in `getDashboardStats()` avoiding Cartesian scan/finding join inflation.
-   - Explicit `BEGIN ... COMMIT / ROLLBACK` transactions in `/api/aws/scan`, `/api/terraform/propose`, and `/api/auth/reset-password`, with bounded `pg` pool sizes (`max: 10`, `MAX_POOLS: 25`, `statement_timeout: 8000ms`).
+3. **Data Layer & PostgreSQL Row-Level Security ([database/schema.sql](file:///Users/bhargav_29/Downloads/costpilot/database/schema.sql), [db.ts](file:///Users/bhargav_29/Downloads/costpilot/dashboard/lib/db.ts))**
+   - Tenant-scoped queries filtered strictly by normalized `owner_email` plus CTE aggregation avoiding Cartesian scan/finding join inflation.
+   - PostgreSQL RLS (`tenant_isolation_policy`) enabled across `accounts`, `scans`, `findings`, `recommendations`, `well_architected_reviews`, and `audit_log` (evaluated via transaction-local `app.tenant_email` GUC `SET LOCAL` inside `pg` transactions so connection pools never leak tenant context across pooled borrowers).
 
 ---
 
-## 2. PostgreSQL Schema, Indexes & EXPLAIN ANALYZE Profile Queries
+## 2. Resource Protection, Rollback & Human Approval Workflows
 
-> **Note:** No local or remote PostgreSQL server is installed/running in this sandbox environment, so live query execution plans (`EXPLAIN (ANALYZE, BUFFERS)`) were not executed at runtime. All schema indexes and query rewrites were audited statically and verified against transactional mocks.
+1. **Protected Workload Safeguards (`protected=true`, `prevent_destroy`)**:
+   - Scanner flags any resource tagged `protected=true` (`is_protected = true`, status forced to `ignored`).
+   - Agent guardrails (`agent/agent/guardrails.py`), dashboard Terraform generator ([terraform-security.ts](file:///Users/bhargav_29/Downloads/costpilot/dashboard/lib/terraform-security.ts)), and Go `hclrefactor` AST engine all reject deletions or address moves on `protected=true` or `lifecycle { prevent_destroy = true }` blocks.
+   - Deleting any non-protected workload requires deterministic 30–90 day Dependency Graph proof (`0` active SG flows, `0` CloudTrail role assumptions, `0` Route53 DNS resolutions, `false` warm-standby/cron flags).
+2. **Human Approval Gate (GitOps PR Workflow)**:
+   - Neither dashboard nor agent calls mutating AWS APIs (`TerminateInstances`, `DeleteVolume`, `ModifyDBInstance`).
+   - All approved changes open a feature branch + Pull Request checked by [terraform-cicd.yml](file:///Users/bhargav_29/Downloads/costpilot/.github/workflows/terraform-cicd.yml) (`terraform validate`, `terraform plan` PR comment, human merge approval before `apply`).
+3. **Rollback Procedures**:
+   - **Pre-Merge:** Close the generated PR (`costpilot/fix/*` or `costpilot/redesign/*`) with zero infrastructure impact.
+   - **Post-Merge:** Run `git revert <merge-commit-sha>` on `main` (re-applying via GitHub Actions), or apply deterministic inverse `moved { from = new to = old }` blocks generated by `hclrefactor`.
+   - **State Contention Safety:** Remote production deployments should uncomment the S3 + KMS + DynamoDB locking backend in [main.tf](file:///Users/bhargav_29/Downloads/costpilot/terraform/main.tf) so concurrent runs fail fast on state locks.
 
-Reproducible profiling commands to execute against a live PostgreSQL instance after loading [schema.sql](file:///Users/bhargav_29/Downloads/costpilot/database/schema.sql):
+---
+
+## 3. Reproducible Technical Onboarding Guide
+
+### Prerequisites
+- Node.js `>= 20`, Go `>= 1.22`, Python `>= 3.11`, Terraform `>= 1.5`, and `k6` (for load/latency verification).
+- Optional external services for full distributed testing: PostgreSQL 16 (`psql`), Redis / Upstash Redis REST, Kubernetes (`kind` / `kubectl`), and a non-SCP-restricted sandbox AWS IAM role/user with read-only permissions (`AmazonEC2ReadOnlyAccess`, `AmazonRDSReadOnlyAccess`, `CloudWatchReadOnlyAccess`, `ce:GetCostAndUsage`).
+
+### Local Setup & Verification Steps
+```bash
+# 1. Clone and inspect environment template
+git clone https://github.com/bhargavv2/CostPilot.git && cd CostPilot
+cp .env.example dashboard/.env.local
+# Populate NEXTAUTH_SECRET (>=32 chars), DATABASE_URL (if using Postgres),
+# METRICS_SCRAPE_TOKEN, and optional UPSTASH_REDIS_REST_URL/TOKEN.
+
+# 2. Initialize PostgreSQL schema (when a Postgres DB is attached)
+psql "$DATABASE_URL" -f database/schema.sql
+
+# 3. Install Dashboard dependencies & run production verification
+cd dashboard
+npm ci
+npx tsc --noEmit
+npx tsc --module commonjs --moduleResolution node --esModuleInterop --target es2022 --skipLibCheck --outDir .next/verify-tests tests/verify.ts
+node .next/verify-tests/tests/verify.js
+CI=1 npm run build
+
+# 4. Run Go HCL AST & Python Agent/Scanner suites
+cd ../agent/hclrefactor && go test -count=1 -v ./...
+cd ../.. && PYTHONPATH=agent python3 -m unittest discover -s agent/tests -v
+PYTHONPATH=scanner python3 -m unittest discover -s scanner/tests -v
+PYTHONPATH=scanner:agent python3 -m scanner.main --benchmark
+
+# 5. Start Dashboard & run reproducible auth, multi-replica Redis & k6 benchmarks
+bash scripts/benchmark-audit.sh
+```
+
+---
+
+## 4. PostgreSQL EXPLAIN ANALYZE Profile Queries
+
+> **Environment Status:** No PostgreSQL server was installed or reachable in the local macOS audit environment (`psql`/`postgres` missing, Docker daemon stopped). Run these exact queries once attached to a live Postgres 16 instance:
 
 ```sql
--- 1. Verify index-backed tenant findings scan (replaces unindexed Seq Scan + Sort)
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT f.id, f.resource_id, f.resource_type, f.estimated_monthly_cost, f.status
 FROM findings f
@@ -39,49 +88,13 @@ WHERE COALESCE(f.owner_email, s.owner_email) = 'alice@acme.io'
 ORDER BY f.created_at DESC
 LIMIT 200;
 
--- 2. Verify CTE aggregation prevents Cartesian SUM(resources_scanned) inflation
 EXPLAIN (ANALYZE, BUFFERS)
 WITH tenant_scans AS (
-  SELECT id, COALESCE(resources_scanned, 0) AS resources_scanned
-  FROM scans
-  WHERE owner_email = 'alice@acme.io'
+  SELECT id, COALESCE(resources_scanned, 0) AS resources_scanned FROM scans WHERE owner_email = 'alice@acme.io'
 ),
 tenant_findings AS (
-  SELECT f.id, f.is_protected
-  FROM findings f
-  LEFT JOIN scans s ON f.scan_id = s.id
+  SELECT f.id, f.is_protected FROM findings f LEFT JOIN scans s ON f.scan_id = s.id
   WHERE COALESCE(f.owner_email, s.owner_email) = 'alice@acme.io'
 )
-SELECT
-  (SELECT COUNT(*) FROM tenant_findings) AS findings_count,
-  COALESCE((SELECT SUM(resources_scanned) FROM tenant_scans), 0) AS resources_scanned;
-
--- 3. Verify partial index usage for open/merged PR queries
-EXPLAIN (ANALYZE, BUFFERS)
-SELECT r.id, r.pr_number, r.pr_status, f.resource_id
-FROM recommendations r
-JOIN findings f ON r.finding_id = f.id
-WHERE r.pr_number IS NOT NULL
-  AND COALESCE(r.owner_email, f.owner_email) = 'alice@acme.io'
-ORDER BY r.created_at DESC
-LIMIT 100;
+SELECT (SELECT COUNT(*) FROM tenant_findings), COALESCE((SELECT SUM(resources_scanned) FROM tenant_scans), 0);
 ```
-
-### Key Indexes Added in `database/schema.sql`
-- `idx_findings_owner_created ON findings(owner_email, created_at DESC)`
-- `idx_findings_account_status ON findings(account_id, status)`
-- `idx_scans_owner_created ON scans(owner_email, created_at DESC)`
-- `idx_scans_account_created ON scans(account_id, created_at DESC)`
-- `idx_recommendations_pr_created ON recommendations(created_at DESC) WHERE pr_number IS NOT NULL`
-- `idx_war_owner_reviewed ON well_architected_reviews(owner_email, reviewed_at DESC)`
-- `idx_audit_log_actor_created ON audit_log(actor, created_at DESC)`
-- `used_reset_tokens(token_jti PRIMARY KEY)` + `idx_used_reset_tokens_exp`
-
----
-
-## 3. Kubernetes & High-Availability Design ([k8s/manifests.yaml](file:///Users/bhargav_29/Downloads/costpilot/k8s/manifests.yaml))
-
-- `costpilot-web` runs minimum `3` replicas (`HorizontalPodAutoscaler` `3 -> 50` pods at 60% CPU / 75% memory) with `PodDisruptionBudget` `minAvailable: 2` and zone `topologySpreadConstraints`.
-- Rolling updates enforce `maxUnavailable: 0`, `maxSurge: 25%`, `terminationGracePeriodSeconds: 30`, and `preStop: sleep 5` to drain active keep-alive connections before `SIGTERM`.
-- `/api/health` readiness & liveness probes fail cleanly with `HTTP 503` if PostgreSQL becomes unreachable.
-- Pods expose Prometheus annotations (`prometheus.io/scrape: "true"`, `prometheus.io/path: "/api/metrics"`, `prometheus.io/port: "3000"`).

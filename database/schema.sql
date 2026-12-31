@@ -171,4 +171,42 @@ $$;
 GRANT CONNECT ON DATABASE costpilot TO costpilot_dashboard;
 GRANT USAGE   ON SCHEMA public      TO costpilot_dashboard;
 GRANT SELECT  ON accounts, scans, findings, recommendations, well_architected_reviews, audit_log TO costpilot_dashboard;
--- Note: users.password_hash is intentionally excluded from costpilot_dashboard reporting role.
+-- Note: users.password_hash and used_reset_tokens are intentionally excluded from costpilot_dashboard reporting role.
+
+-- Defense-in-Depth PostgreSQL Row-Level Security (RLS) ----------------------
+-- Uses transaction-local GUC `app.tenant_email` (set via `SET LOCAL`) inside
+-- connection-pooled transactions, with explicit worker bypass (`app.bypass_rls`)
+-- for scheduled scanner/agent background jobs and reporting role access.
+DO $$
+DECLARE
+    tbl TEXT;
+BEGIN
+    FOREACH tbl IN ARRAY ARRAY[
+        'accounts',
+        'scans',
+        'findings',
+        'recommendations',
+        'well_architected_reviews',
+        'audit_log'
+    ]
+    LOOP
+        EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY;', tbl);
+        EXECUTE format('DROP POLICY IF EXISTS tenant_isolation_policy ON %I;', tbl);
+        EXECUTE format(
+            'CREATE POLICY tenant_isolation_policy ON %I
+             USING (
+               current_setting(''app.bypass_rls'', true) = ''true''
+               OR current_user = ''costpilot_dashboard''
+               OR owner_email IS NULL
+               OR owner_email = current_setting(''app.tenant_email'', true)
+             )
+             WITH CHECK (
+               current_setting(''app.bypass_rls'', true) = ''true''
+               OR owner_email IS NULL
+               OR owner_email = current_setting(''app.tenant_email'', true)
+             );',
+            tbl
+        );
+    END LOOP;
+END
+$$;

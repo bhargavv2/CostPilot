@@ -1,13 +1,14 @@
 /**
- * Edge-safe distributed Redis + bounded local sliding-window rate limiter.
- * Supports atomic Redis Lua (`EVAL`) over Upstash/Redis REST and fail-open
- * circuit breaking so transient Redis outages never stall request paths.
+ * Edge-safe distributed Redis + endpoint-specific failure-policy rate limiter.
+ * - Sensitive auth/reset and privileged compute routes never stay unrestricted
+ *   when Redis is unavailable (tightened per-replica cap or strict 503 fail-closed).
  */
 
 export interface RateLimitPolicy {
   tier: "auth_strict" | "compute_api" | "chat_ai" | "health_probe" | "api_default";
   limit: number;
   windowMs: number;
+  redisFailureMode: "fail_closed_or_tighten" | "fail_open_local";
 }
 
 export interface RateLimitDecision {
@@ -18,7 +19,8 @@ export interface RateLimitDecision {
   resetAtMs: number;
   retryAfterSeconds: number;
   distributed: boolean;
-  backend: "redis-lua" | "redis-pipeline" | "memory-fallback";
+  failClosed?: boolean;
+  backend: "redis-lua" | "redis-pipeline" | "memory-fallback" | "memory-tightened" | "redis-fail-closed";
 }
 
 interface BucketEntry {
@@ -27,7 +29,6 @@ interface BucketEntry {
   prevCount: number;
 }
 
-// Atomic Lua fixed-window counter with guaranteed TTL (prevents TTL-less key leaks)
 const REDIS_ATOMIC_RL_LUA = `
 local current = redis.call("INCR", KEYS[1])
 if current == 1 then
@@ -41,7 +42,6 @@ end
 return {current, ttl}
 `.trim();
 
-// Lightweight Redis circuit breaker so a dead Redis endpoint trips open fast (15s cooldown)
 let redisConsecutiveFailures = 0;
 let redisOpenUntilMs = 0;
 const REDIS_FAILURE_THRESHOLD = 3;
@@ -85,13 +85,13 @@ export class BoundedSlidingWindowLimiter {
     limit: number,
     windowMs = 60_000,
     nowMs = Date.now(),
-    tier = "api_default"
+    tier = "api_default",
+    backend: RateLimitDecision["backend"] = "memory-fallback"
   ): RateLimitDecision {
     const existing = this.buckets.get(key);
     let entry: BucketEntry;
 
     if (!existing) {
-      // Evict oldest entry when bounded capacity is reached to prevent memory exhaustion under DDoS
       if (this.buckets.size >= this.maxEntries) {
         const oldestKey = this.buckets.keys().next().value;
         if (oldestKey !== undefined) {
@@ -100,7 +100,6 @@ export class BoundedSlidingWindowLimiter {
       }
       entry = { windowStartMs: nowMs, count: 0, prevCount: 0 };
     } else {
-      // Refresh LRU insertion order
       this.buckets.delete(key);
       const elapsed = nowMs - existing.windowStartMs;
       if (elapsed >= windowMs * 2) {
@@ -133,7 +132,7 @@ export class BoundedSlidingWindowLimiter {
         resetAtMs,
         retryAfterSeconds,
         distributed: false,
-        backend: "memory-fallback",
+        backend,
       };
     }
 
@@ -149,7 +148,7 @@ export class BoundedSlidingWindowLimiter {
       resetAtMs,
       retryAfterSeconds,
       distributed: false,
-      backend: "memory-fallback",
+      backend,
     };
   }
 }
@@ -162,7 +161,12 @@ export function resolveRateLimitPolicy(pathname: string): RateLimitPolicy {
     pathname.startsWith("/api/auth/reset-password") ||
     pathname.startsWith("/api/auth/callback/email-login")
   ) {
-    return { tier: "auth_strict", limit: 10, windowMs: 60_000 };
+    return {
+      tier: "auth_strict",
+      limit: 10,
+      windowMs: 60_000,
+      redisFailureMode: "fail_closed_or_tighten",
+    };
   }
 
   if (
@@ -170,18 +174,38 @@ export function resolveRateLimitPolicy(pathname: string): RateLimitPolicy {
     pathname.startsWith("/api/db/test") ||
     pathname.startsWith("/api/terraform/propose")
   ) {
-    return { tier: "compute_api", limit: 20, windowMs: 60_000 };
+    return {
+      tier: "compute_api",
+      limit: 20,
+      windowMs: 60_000,
+      redisFailureMode: "fail_closed_or_tighten",
+    };
   }
 
   if (pathname.startsWith("/api/chat")) {
-    return { tier: "chat_ai", limit: 30, windowMs: 60_000 };
+    return {
+      tier: "chat_ai",
+      limit: 30,
+      windowMs: 60_000,
+      redisFailureMode: "fail_open_local",
+    };
   }
 
   if (pathname === "/api/health" || pathname === "/api/metrics") {
-    return { tier: "health_probe", limit: 300, windowMs: 60_000 };
+    return {
+      tier: "health_probe",
+      limit: 300,
+      windowMs: 60_000,
+      redisFailureMode: "fail_open_local",
+    };
   }
 
-  return { tier: "api_default", limit: 120, windowMs: 60_000 };
+  return {
+    tier: "api_default",
+    limit: 120,
+    windowMs: 60_000,
+    redisFailureMode: "fail_open_local",
+  };
 }
 
 export function extractClientIp(headers: Headers): string {
@@ -199,6 +223,55 @@ export function extractClientIp(headers: Headers): string {
   return "unknown-client";
 }
 
+function handleRedisUnavailableFallback(
+  policy: RateLimitPolicy,
+  bucketKey: string,
+  redisConfigured: boolean
+): RateLimitDecision {
+  const strictMode =
+    process.env.REQUIRE_DISTRIBUTED_RL_STRICT === "true" ||
+    (process.env.NODE_ENV === "production" && redisConfigured && process.env.RATE_LIMIT_FAIL_CLOSED === "true");
+
+  if (policy.redisFailureMode === "fail_closed_or_tighten") {
+    if (strictMode) {
+      const retrySec = 15;
+      return {
+        allowed: false,
+        tier: policy.tier,
+        limit: policy.limit,
+        remaining: 0,
+        resetAtMs: Date.now() + retrySec * 1000,
+        retryAfterSeconds: retrySec,
+        distributed: false,
+        failClosed: true,
+        backend: "redis-fail-closed",
+      };
+    }
+
+    // Divide per-pod emergency quota by replica count when Redis degrades so multi-pod
+    // auth/privileged endpoints never multiply to N * limit across replicas.
+    const replicas = Math.max(2, Number(process.env.RATE_LIMIT_REPLICA_COUNT || 3));
+    const tightenedLimit = Math.max(2, Math.floor(policy.limit / replicas));
+    return edgeRateLimiter.check(
+      bucketKey,
+      tightenedLimit,
+      policy.windowMs,
+      Date.now(),
+      policy.tier,
+      "memory-tightened"
+    );
+  }
+
+  return edgeRateLimiter.check(
+    bucketKey,
+    policy.limit,
+    policy.windowMs,
+    Date.now(),
+    policy.tier,
+    "memory-fallback"
+  );
+}
+
 export async function checkApiRateLimit(
   pathname: string,
   clientIp: string
@@ -208,8 +281,12 @@ export async function checkApiRateLimit(
 
   const redisUrl = process.env.UPSTASH_REDIS_REST_URL?.trim();
   const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  const redisConfigured = Boolean(redisUrl && redisToken);
 
-  if (redisUrl && redisToken && Date.now() >= redisOpenUntilMs) {
+  if (redisUrl && redisToken) {
+    if (Date.now() < redisOpenUntilMs) {
+      return handleRedisUnavailableFallback(policy, bucketKey, redisConfigured);
+    }
     try {
       const nowMs = Date.now();
       const nowSec = Math.floor(nowMs / 1000);
@@ -220,7 +297,6 @@ export async function checkApiRateLimit(
       const base = redisUrl.replace(/\/+$/, "");
 
       try {
-        // Primary atomic path: Redis Lua EVAL script via REST command endpoint
         const evalRes = await fetch(base, {
           method: "POST",
           headers: {
@@ -250,7 +326,6 @@ export async function checkApiRateLimit(
           }
         }
 
-        // Secondary Upstash REST /pipeline path when bare root EVAL isn't supported
         const pipeRes = await fetch(`${base}/pipeline`, {
           method: "POST",
           headers: {
@@ -290,13 +365,15 @@ export async function checkApiRateLimit(
       if (redisConsecutiveFailures >= REDIS_FAILURE_THRESHOLD) {
         redisOpenUntilMs = Date.now() + REDIS_COOLDOWN_MS;
       }
+      return handleRedisUnavailableFallback(policy, bucketKey, redisConfigured);
     } catch {
       redisConsecutiveFailures += 1;
       if (redisConsecutiveFailures >= REDIS_FAILURE_THRESHOLD) {
         redisOpenUntilMs = Date.now() + REDIS_COOLDOWN_MS;
       }
+      return handleRedisUnavailableFallback(policy, bucketKey, redisConfigured);
     }
   }
 
-  return edgeRateLimiter.check(bucketKey, policy.limit, policy.windowMs, Date.now(), policy.tier);
+  return handleRedisUnavailableFallback(policy, bucketKey, false);
 }

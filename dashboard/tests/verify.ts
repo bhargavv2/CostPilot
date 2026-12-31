@@ -858,10 +858,21 @@ async function runAsyncChatbotTests(): Promise<void> {
       const blocked21 = await checkApiRateLimit("/api/terraform/propose", "198.51.100.77");
       assert.equal(blocked21.allowed, false);
 
-      // Simulate Redis outage -> 3 consecutive errors open Redis circuit breaker and fall back cleanly
+      // Simulate Redis outage -> auth_strict & compute_api use tightened quota or strict fail-closed; chat_ai fails open
       globalThis.fetch = (async () => {
         throw new Error("ECONNREFUSED");
       }) as typeof fetch;
+      const strictCompute = await checkApiRateLimit("/api/aws/scan", "203.0.113.55");
+      assert.equal(strictCompute.backend, "memory-tightened");
+      assert.equal(strictCompute.limit, 6); // 20 / default 3 replicas
+
+      process.env.REQUIRE_DISTRIBUTED_RL_STRICT = "true";
+      const closedAuth = await checkApiRateLimit("/api/auth/reset-password", "203.0.113.56");
+      assert.equal(closedAuth.allowed, false);
+      assert.equal(closedAuth.failClosed, true);
+      assert.equal(closedAuth.backend, "redis-fail-closed");
+      delete process.env.REQUIRE_DISTRIBUTED_RL_STRICT;
+
       for (let i = 0; i < 3; i += 1) {
         const fb = await checkApiRateLimit("/api/chat", `203.0.113.${i}`);
         assert.equal(fb.allowed, true);

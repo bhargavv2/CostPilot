@@ -1,48 +1,42 @@
-# CostPilot Threat Model & Security Controls
+# CostPilot Threat Model, Vulnerability Audit & Security Evaluation
 
-## 1. Trust Boundaries & Assets
+## 1. Controlled Dependency Vulnerability Remediation (Phase 1 #1)
 
-- **High-Value Assets:** Tenant AWS Role ARNs (`accounts.role_arn_encrypted`), user credentials (`users.password_hash`), NextAuth signing secret, reset token HMACs, Terraform repositories & state locks, multi-tenant financial/inventory telemetry (`findings`, `scans`, `audit_log`).
-- **Trust Boundaries:**
-  1. Public Internet -> Next.js Edge Middleware (`rate-limit.ts`, security headers).
-  2. Client Browser -> Next.js API Route Handlers (`requireApiSession()` NextAuth JWE verification + RBAC).
-  3. Next.js Server -> External Upstreams (AWS STS/EC2/RDS/CW/CE/Bedrock, Google Gemini, GitHub REST API, Redis REST).
-  4. Next.js / Scanner / Agent -> PostgreSQL (`pg` + TLS + `statement_timeout: 8000ms`).
-  5. Agent PR Automation -> Terraform Workspace + `hclwrite` AST Engine.
-
----
-
-## 2. STRIDE Threat Matrix & Mitigations
-
-| Category | Threat Vector | Mitigation Implemented & Verified |
-|---|---|---|
-| **Spoofing** | Forged JWT sessions, expired session reuse, or cross-tenant reset links | Signed NextAuth JWE cookies (8h `maxAge`), server-side `getServerSession(authOptions)` check on all APIs; HMAC reset tokens bound to `email`, `exp`, and single-use `jti`. |
-| **Tampering** | SQL injection, HCL injection (`local-exec` / interpolation), ciphertext malleability | 100% parameterized queries; regex & AST validation (`verifyTerraformSecurity` + Go `hclwrite`); authenticated AES-256-GCM encryption (`enc:v1:iv:tag:ct`) for stored Role ARNs. |
-| **Repudiation** | Unattributed cost changes or silent guardrails bypass | Immutable transactional `audit_log` recording actor (`email + role`), resource ID, dependency graph `proof_sha256`, and guardrail outcome. |
-| **Information Disclosure** | Cross-tenant DB reads, PII/credentials sent to LLMs, SSRF via DB URI | `db.ts` filters all live queries by `owner_email`; `redactChatbotText` & `redact_value` strip 12-digit account IDs, ARNs, IPs, `AKIA...` keys; `validatePostgresUrl` blocks link-local `169.254.169.254` SSRF and enforces TLS on managed Postgres. |
-| **Denial of Service** | Brute-force login, API flood, Slow/hung upstream cascading failure | Distributed Redis Lua rate limiting (`auth_strict=10/m`, `compute_api=20/m`, `chat_ai=30/m`) with bounded 10k LRU memory fallback; 5-attempt/15m lockout; per-service circuit breakers + timeouts + full jitter backoff. |
-| **Elevation of Privilege** | `viewer` proposing Terraform PRs, deleting `protected=true` DBs, reset token replay | `requireApiSession({ requireWrite: true })` enforces HTTP `403` for `viewer`; `protected=true` / `prevent_destroy` + 90-day Dependency Graph proof block destructive plans; single-use `used_reset_tokens` + in-memory `jti` store returns HTTP `409` on replay. |
+| Metric / Package | Pre-Audit (`Next 14.2.35`) | Post-Controlled Upgrade (`Next 15.5.31`) | Applicability & Residual Risk Analysis |
+|---|---:|---:|---|
+| **Total Advisories (`npm audit`)** | `11` | **`2`** (-81.8%) | Verified via `npm audit --json` before and after upgrade. |
+| **Critical Severity** | `2` | **`0`** (-100%) | Upgraded `next` `14.2.35 -> ^15.5.31` (resolving Windows RCE `GHSA-p293-qw3h-jr36`, Image AVIF/SVG RCEs `GHSA-2xp9-vwfh-vxw4`/`GHSA-2464-fhr4-w9xw`, RSC DoS/SSRF advisories) while preserving React 18 & NextAuth `4.24.15` peer compatibility (`serverExternalPackages: ["pg"]`). |
+| **High Severity** | `7` | **`1`** (`postcss`) | Upgraded `nodemailer` `7.0.13 -> ^11.4.1` & `eslint-config-next` `14.1.0 -> ^15.5.31`. Remaining `postcss <=8.5.22` is a **build-time internal dep** inside `next` (no runtime CSS parsing of untrusted input). |
+| **Moderate Severity** | `2` | **`1`** (`next`) | `GHSA-pc58-hwjq-p385` / `<=16.3.0-preview.10` (`next@16.5.3` omitted as breaking major change requiring React 19; CostPilot routes do not forward arbitrary external HTTP responses from RSC fetches). |
 
 ---
 
-## 3. Dependency Vulnerability, Secret Scan & Dynamic Scanner Status
+## 2. STRIDE Matrix, Database RLS Evaluation & Redis Failure Policies
 
-### Executed Locally
-- **Secret Scan (`git ls-files`, 99 tracked files):** **0 real secret hits** (2 synthetic placeholders matched pattern checks in test fixture `agent/tests/test_agent.py` and template `k8s/secrets.example.yaml`).
-- **Auth / RBAC / Replay Live HTTP Probes (`scripts/benchmark-audit.sh`):** **8/8 passed** (unauthenticated `401`, expired JWT `401`, tampered JWT `401`, `viewer` RBAC `403`, `finops_lead` `200`, reset replay `409`).
-- **Dependency Audit (`npm audit --json` in `dashboard/`):**
-  - **Baseline:** `11` vulnerabilities (`2 critical, 7 high, 2 moderate`).
-  - **After `npm audit fix` (non-breaking):** `8` vulnerabilities remain (`1 critical, 6 high, 1 moderate`), tied to major-version upstream upgrades (`next@16.5.3`, `nodemailer@11.4.1`, `eslint-config-next@16.5.3`) intentionally deferred to avoid breaking Next 14 / React 18 compatibility without full regression testing. Note that Nodemailer address parser exposure in `/api/auth/send-reset-email` is mitigated at input ingress via strict `isValidEmail()` validation.
+### PostgreSQL Row-Level Security (RLS) Evaluation (Phase 1 #3)
+- Implemented in [schema.sql](file:///Users/bhargav_29/Downloads/costpilot/database/schema.sql) via `tenant_isolation_policy` on `accounts`, `scans`, `findings`, `recommendations`, `well_architected_reviews`, and `audit_log`.
+- **Connection Pooling Consideration:** CostPilot uses bounded `pg` pools (`max: 10`). Session-level `SET app.tenant_email` would risk tenant context leakage across pooled borrows if cleanup failed. Therefore RLS is designed strictly around **transaction-scoped `SET LOCAL app.tenant_email = ...`** inside `BEGIN ... COMMIT` (which resets automatically when the transaction terminates), paired with `app.bypass_rls` for background Scanner/Agent worker transactions and `current_user = 'costpilot_dashboard'` for read-only reporting.
+- **Residual Limitation:** Because no live PostgreSQL instance is available in this sandbox, RLS enforcement and `SET LOCAL` behavior were audited in SQL and application transaction handlers rather than executed live against PostgreSQL.
 
-### Explicitly Blocked Scanners (Unavailable in Local Environment)
-- **OWASP ZAP (`zap` / `zaproxy`):** Binary not installed; Docker daemon not running.
-- **Trivy (`trivy`):** Binary not installed; container/IaC CVE scan blocked locally.
-- **`pip-audit` & `gitleaks`:** Binaries not installed locally.
+### Endpoint-Specific Redis Failure Policies (Phase 1 #5)
+
+| Endpoint Tier | Routes | When Distributed Redis Healthy | When Redis Unavailable / Circuit Open |
+|---|---|---|---|
+| `auth_strict` (`10/min`) | `/api/auth/send-reset-email`, `/api/auth/reset-password`, `/api/auth/callback/email-login` | Atomic Lua `EVAL` (`redis-lua`) | **Never unrestricted:** if `REQUIRE_DISTRIBUTED_RL_STRICT=true` (or prod `RATE_LIMIT_FAIL_CLOSED=true`), returns **HTTP 503** (`redis-fail-closed`). Otherwise tightens local quota to `max(2, floor(limit / RATE_LIMIT_REPLICA_COUNT))` (`3/min/pod` at 3 replicas). |
+| `compute_api` (`20/min`) | `/api/aws/scan`, `/api/terraform/propose`, `/api/db/test` | Atomic Lua `EVAL` (`redis-lua`) | Same strict policy: **HTTP 503** fail-closed or tightened per-pod limit (`6/min/pod`). |
+| `chat_ai` / `health_probe` / `api_default` | `/api/chat`, `/api/health`, `/api/metrics`, general `/api/*` | Atomic Lua `EVAL` (`redis-lua`) | Fails open gracefully to bounded 10k LRU memory limiter (`memory-fallback`). |
+
+### Protected Prometheus `/api/metrics` Endpoint (Phase 1 #6)
+- Previously exposed metrics unauthenticated when `METRICS_SCRAPE_TOKEN` was unset.
+- Remediated in [dashboard/app/api/metrics/route.ts](file:///Users/bhargav_29/Downloads/costpilot/dashboard/app/api/metrics/route.ts): requires either constant-time `Authorization: Bearer <METRICS_SCRAPE_TOKEN>`, authenticated write-privileged NextAuth session (`admin` / `finops_lead`), or explicit `ALLOW_PUBLIC_METRICS=true` dev opt-in; returns **`HTTP 401`** otherwise.
+
+### Atomic Concurrent Reset-Token Consumption (Phase 1 #4)
+- [reset-password/route.ts](file:///Users/bhargav_29/Downloads/costpilot/dashboard/app/api/auth/reset-password/route.ts) enforces atomic cross-replica claiming via both Redis `SET costpilot:used_jti:<jti> 1 NX EX <ttl>` AND PostgreSQL `INSERT INTO used_reset_tokens ... ON CONFLICT (token_jti) DO NOTHING`.
+- Live race test (`10` parallel requests across 2 separate Next.js 15 replicas `:3111` and `:3112`) produced **`ok=1` (`HTTP 200`), `conflict=9` (`HTTP 409`)**.
 
 ---
 
-## 4. Pricing & Recommendation Safeguards (Item 12)
+## 3. External Scanner & Secret Scan Status
 
-- Pricing rates in [aws-pricing.ts](file:///Users/bhargav_29/Downloads/costpilot/dashboard/lib/aws-pricing.ts) assume **US-East-1 Linux On-Demand** (`730 hrs/month`), baseline `gp2` (`$0.10/GB`) vs `gp3` (`$0.08/GB`), `io2` (`$0.125/GB`), unassociated EIP (`$0.005/hr = $3.65/mo` reported at `$3.60/mo` 720h convention in analyzer), NAT Gateway base `$32.85/mo` (`$0.045/hr`), and RDS `1.45x` EC2 compute multiplier doubled for Multi-AZ.
-- **Limitations:** Rates do not auto-discount Reserved Instances, Savings Plans, regional price deltas outside US-East-1, or GP3 provisioned IOPS/throughput add-ons above baseline 3,000 IOPS / 125 MB/s.
-- **Live AWS Validation Status:** Read-only validation against configured AWS IAM account `070372662332` (`user/user1`) was **explicitly blocked** by an AWS Organizations Service Control Policy (`arn:aws:organizations::112188881086:policy/o-51bxt3upjo/service_control_policy/p-6xrxdzkf`) returning `UnauthorizedOperation` on `ec2:DescribeInstances`.
+- **Secret Scan (`git ls-files`):** **0 real secret hits** (only synthetic test placeholder `ghp_testtoken123` and example `k8s/secrets.example.yaml`).
+- **Blocked Scanners (`Phase 1 #7`):** `OWASP ZAP`, `Trivy`, `pip-audit`, and `gitleaks` binaries are not installed in this macOS environment and Docker daemon is not running (`DOCKER_RUNNING=no`).

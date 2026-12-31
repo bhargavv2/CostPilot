@@ -39,7 +39,42 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: false, error: result.error }, { status });
     }
 
-    // Single-use DB-backed + local JTI replay guard
+    // 1. Atomic cross-replica Redis claim when distributed Redis is attached
+    const redisUrl = process.env.UPSTASH_REDIS_REST_URL?.trim();
+    const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+    if (redisUrl && redisToken) {
+      try {
+        const ttlSec = Math.max(60, Math.ceil((result.exp - Date.now()) / 1000));
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 800);
+        const res = await fetch(redisUrl.replace(/\/+$/, ""), {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${redisToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(["SET", `costpilot:used_jti:${result.jti}`, "1", "NX", "EX", String(ttlSec)]),
+          signal: controller.signal,
+        }).finally(() => clearTimeout(timer));
+
+        if (res.ok) {
+          const data = (await res.json()) as { result?: string | null };
+          if (data.result !== "OK") {
+            return NextResponse.json(
+              {
+                ok: false,
+                error: "This password reset link has already been used. Please request a new one.",
+              },
+              { status: 409 }
+            );
+          }
+        }
+      } catch {
+        // Proceed to DB/local atomic check below
+      }
+    }
+
+    // 2. Single-use DB-backed + local JTI replay guard
     const dbUrl = (process.env.DATABASE_URL || "").trim();
     const dbCheck = dbUrl ? validatePostgresUrl(dbUrl, { allowPrivateHosts: true }) : { valid: false };
     if (dbCheck.valid && dbCheck.sanitizedUrl) {

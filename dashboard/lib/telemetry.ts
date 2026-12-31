@@ -26,7 +26,9 @@ interface HistogramData {
 const requestCounts = new Map<string, number>();
 const requestHistograms = new Map<string, HistogramData>();
 const workflowCounters = new Map<string, number>();
-const recentSpans: TraceSpanRecord[] = [];
+const recentSpans: Array<TraceSpanRecord | undefined> = new Array(MAX_RECENT_SPANS);
+let recentSpanCursor = 0;
+let recentSpanTotal = 0;
 
 function parseTraceparent(header?: string | null): { traceId?: string; parentSpanId?: string } {
   if (!header) return {};
@@ -54,7 +56,7 @@ export function startTraceSpan(
     name,
     startTimeMs: performance.now(),
     status: "OK",
-    attributes: { ...attributes },
+    attributes,
   };
   const traceparent = `00-${traceId}-${spanId}-01`;
 
@@ -70,10 +72,10 @@ export function startTraceSpan(
         Object.assign(span.attributes, extraAttrs);
       }
 
-      if (recentSpans.length >= MAX_RECENT_SPANS) {
-        recentSpans.shift();
-      }
-      recentSpans.push(span);
+      // O(1) circular ring buffer insertion eliminates array.shift() GC churn under 500 VUs
+      recentSpans[recentSpanCursor] = span;
+      recentSpanCursor = (recentSpanCursor + 1) % MAX_RECENT_SPANS;
+      if (recentSpanTotal < MAX_RECENT_SPANS) recentSpanTotal += 1;
 
       const otlpEndpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT?.trim();
       if (otlpEndpoint) {
@@ -154,14 +156,25 @@ export function incrementWorkflowMetric(metricName: string, labelKey: string, de
 }
 
 export function getRecentTraceSpans(): TraceSpanRecord[] {
-  return [...recentSpans];
+  const out: TraceSpanRecord[] = [];
+  for (let i = 0; i < recentSpanTotal; i += 1) {
+    const idx =
+      recentSpanTotal < MAX_RECENT_SPANS
+        ? i
+        : (recentSpanCursor + i) % MAX_RECENT_SPANS;
+    const item = recentSpans[idx];
+    if (item) out.push(item);
+  }
+  return out;
 }
 
 export function clearTelemetryForTest(): void {
   requestCounts.clear();
   requestHistograms.clear();
   workflowCounters.clear();
-  recentSpans.length = 0;
+  recentSpans.fill(undefined);
+  recentSpanCursor = 0;
+  recentSpanTotal = 0;
 }
 
 export function renderPrometheusMetrics(): string {
