@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyResetToken } from "@/lib/reset-token";
+import { markResetJtiConsumed, verifyResetToken } from "@/lib/reset-token";
 import {
   getPgPool,
   hashPasswordScrypt,
@@ -33,19 +33,48 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const result = verifyResetToken(token, email || undefined);
-    if (!result.valid || !result.email) {
-      return NextResponse.json({ ok: false, error: result.error }, { status: 400 });
+    const result = verifyResetToken(token, email || undefined, { consume: false });
+    if (!result.valid || !result.email || !result.jti || !result.exp) {
+      const status = result.error?.includes("already been used") ? 409 : 400;
+      return NextResponse.json({ ok: false, error: result.error }, { status });
     }
 
-    // Update PostgreSQL user credential hash & clear any failed lockout if DB is attached
+    // Single-use DB-backed + local JTI replay guard
     const dbUrl = (process.env.DATABASE_URL || "").trim();
-    const dbCheck = dbUrl ? validatePostgresUrl(dbUrl) : { valid: false };
+    const dbCheck = dbUrl ? validatePostgresUrl(dbUrl, { allowPrivateHosts: true }) : { valid: false };
     if (dbCheck.valid && dbCheck.sanitizedUrl) {
+      const pool = getPgPool(dbCheck.sanitizedUrl);
+      const client = await pool.connect();
       try {
-        const pool = getPgPool(dbCheck.sanitizedUrl);
+        await client.query("BEGIN");
+        await client.query(`
+          CREATE TABLE IF NOT EXISTS used_reset_tokens (
+            token_jti VARCHAR(64) PRIMARY KEY,
+            email VARCHAR(255) NOT NULL,
+            expires_at TIMESTAMPTZ NOT NULL,
+            used_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          )
+        `);
+        const claimed = await client.query<{ token_jti: string }>(
+          `INSERT INTO used_reset_tokens (token_jti, email, expires_at)
+           VALUES ($1, $2, to_timestamp($3 / 1000.0))
+           ON CONFLICT (token_jti) DO NOTHING
+           RETURNING token_jti`,
+          [result.jti, result.email.toLowerCase(), result.exp]
+        );
+        if (claimed.rows.length === 0) {
+          await client.query("ROLLBACK");
+          return NextResponse.json(
+            {
+              ok: false,
+              error: "This password reset link has already been used. Please request a new one.",
+            },
+            { status: 409 }
+          );
+        }
+
         const newHash = hashPasswordScrypt(newPassword);
-        await pool.query(
+        await client.query(
           `UPDATE users
               SET password_hash = $1,
                   failed_login_attempts = 0,
@@ -54,9 +83,23 @@ export async function POST(req: NextRequest) {
             WHERE email = $2`,
           [newHash, result.email.toLowerCase()]
         );
+        await client.query("COMMIT");
       } catch {
-        // Ignore gracefully if users table has not been initialized yet
+        await client.query("ROLLBACK").catch(() => {});
+        // Fall through to in-memory replay consumption if DB tables are uninitialized
+      } finally {
+        client.release();
       }
+    }
+
+    if (!markResetJtiConsumed(result.jti, result.exp)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "This password reset link has already been used. Please request a new one.",
+        },
+        { status: 409 }
+      );
     }
 
     return NextResponse.json({

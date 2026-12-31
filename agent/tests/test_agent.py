@@ -716,5 +716,52 @@ class TestTerraformReliabilityIdempotency(unittest.TestCase):
             self.assertIn("No changes", plan2.stdout)
 
 
+class TestResilienceAndTransactionSafety(unittest.TestCase):
+    """Chaos injection tests for Bedrock throttling retry/backoff and DB transaction rollback."""
+
+    def test_bedrock_retries_throttling_exception_with_backoff(self) -> None:
+        from agent.bedrock_client import _invoke_bedrock
+
+        mock_client = MagicMock()
+        body_ok = MagicMock()
+        body_ok.read.return_value = json.dumps(
+            {"content": [{"text": '{"action":"ignore","risk_level":"low","reasoning":"ok"}'}]}
+        ).encode("utf-8")
+
+        mock_client.invoke_model.side_effect = [
+            Exception("ThrottlingException: Rate exceeded"),
+            {"body": body_ok},
+        ]
+        with patch("agent.bedrock_client.time.sleep") as mock_sleep:
+            raw = _invoke_bedrock(mock_client, "test-model", "sys", "usr")
+        self.assertIn('"action":"ignore"', raw)
+        self.assertEqual(mock_client.invoke_model.call_count, 2)
+        self.assertEqual(mock_sleep.call_count, 1)
+
+    def test_db_managed_conn_rolls_back_on_partial_failure(self) -> None:
+        from agent.config import Config
+        from agent.db import _managed_conn
+
+        mock_conn = MagicMock()
+        cfg = Config(
+            aws_region="us-east-1",
+            database_url="postgresql://user:pass@localhost:5432/costpilot",
+            github_token="ghp_test",
+            github_repo="owner/repo",
+            github_base_branch="main",
+            bedrock_model_id="anthropic.claude-3-haiku-20240307-v1:0",
+            terraform_dir="/tmp/tf",
+            max_prs_per_run=5,
+            dry_run=True,
+        )
+        with patch("agent.db._connect", return_value=mock_conn):
+            with self.assertRaises(RuntimeError):
+                with _managed_conn(cfg, write=True):
+                    raise RuntimeError("simulated partial write failure")
+        mock_conn.rollback.assert_called_once()
+        mock_conn.commit.assert_not_called()
+        mock_conn.close.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()

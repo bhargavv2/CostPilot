@@ -87,7 +87,7 @@ def check_duplicate_pr(
         PR number if a duplicate exists, otherwise ``None``.
     """
     try:
-        gh = Github(config.github_token)
+        gh = Github(config.github_token, timeout=10)
         repo = gh.get_repo(config.github_repo)
         open_prs = repo.get_pulls(state="open")
         short_id = resource_id[-8:]
@@ -295,7 +295,7 @@ def create_pr(
         return {"pr_url": "dry-run", "pr_number": 0}
 
     try:
-        gh = Github(config.github_token)
+        gh = Github(config.github_token, timeout=10)
         repo = gh.get_repo(config.github_repo)
 
         # Get the base branch SHA
@@ -413,7 +413,7 @@ def update_pr_status(
         New state — ``open``, ``closed``, etc.
     """
     try:
-        gh = Github(config.github_token)
+        gh = Github(config.github_token, timeout=10)
         repo = gh.get_repo(config.github_repo)
         pr = repo.get_pull(pr_number)
         if status == "closed":

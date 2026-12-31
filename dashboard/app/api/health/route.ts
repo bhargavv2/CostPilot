@@ -1,10 +1,12 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { getPgPool, getPoolMetrics, validatePostgresUrl } from "@/lib/security";
+import { recordHttpObservation, startTraceSpan } from "@/lib/telemetry";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const trace = startTraceSpan("api.health", req.headers.get("traceparent"), { route: "/api/health" });
   const startedAt = Date.now();
   const dbUrl = (process.env.DATABASE_URL || "").trim();
 
@@ -29,6 +31,10 @@ export async function GET() {
   }
 
   const healthy = dbStatus !== "degraded";
+  const statusCode = healthy ? 200 : 503;
+  const finished = trace.finish(healthy ? "OK" : "ERROR", { dbStatus, statusCode });
+  recordHttpObservation("/api/health", "GET", statusCode, finished.durationMs || 0);
+
   return NextResponse.json(
     {
       ok: healthy,
@@ -47,6 +53,6 @@ export async function GET() {
         authSession: "NextAuth-JWT-8h",
       },
     },
-    { status: healthy ? 200 : 503 }
+    { status: statusCode, headers: { "X-Trace-Id": trace.span.traceId, traceparent: trace.traceparent } }
   );
 }

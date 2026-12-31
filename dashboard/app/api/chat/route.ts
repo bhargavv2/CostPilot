@@ -12,11 +12,20 @@ import {
   PayloadTooLargeError,
   readJsonBodyWithLimit,
 } from "@/lib/security";
+import {
+  incrementWorkflowMetric,
+  recordHttpObservation,
+  startTraceSpan,
+} from "@/lib/telemetry";
 
 export const runtime = "nodejs";
 export const maxDuration = 20;
 
 export async function POST(req: NextRequest) {
+  const trace = startTraceSpan("api.chat", req.headers.get("traceparent"), {
+    route: "/api/chat",
+  });
+  let statusCode = 200;
   try {
     await requireApiSession();
 
@@ -28,6 +37,7 @@ export async function POST(req: NextRequest) {
 
     const question = (body.question || "").trim();
     if (!question || question.length > 600) {
+      statusCode = 400;
       return NextResponse.json(
         {
           ok: false,
@@ -39,6 +49,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (hasSqlInjectionSignature(question)) {
+      statusCode = 400;
       return NextResponse.json(
         {
           ok: false,
@@ -149,25 +160,31 @@ export async function POST(req: NextRequest) {
       geminiApiKey: process.env.GEMINI_API_KEY,
     });
 
-    return NextResponse.json({
-      ok: true,
-      ...result,
-    });
+    incrementWorkflowMetric("chatbot", result.provider);
+    return NextResponse.json(
+      { ok: true, ...result },
+      { headers: { "X-Trace-Id": trace.span.traceId, traceparent: trace.traceparent } }
+    );
   } catch (err: unknown) {
     if (
       err instanceof ApiAuthError ||
       err instanceof PayloadTooLargeError ||
       err instanceof InvalidJsonError
     ) {
+      statusCode = err.statusCode;
       return NextResponse.json(
         { ok: false, code: "REQUEST_REJECTED", error: err.message },
-        { status: err.statusCode }
+        { status: err.statusCode, headers: { "X-Trace-Id": trace.span.traceId } }
       );
     }
+    statusCode = 500;
     const message = err instanceof Error ? err.message : "Failed to generate insight response.";
     return NextResponse.json(
       { ok: false, code: "CHATBOT_ERROR", error: message },
-      { status: 500 }
+      { status: 500, headers: { "X-Trace-Id": trace.span.traceId } }
     );
+  } finally {
+    const finished = trace.finish(statusCode >= 500 ? "ERROR" : "OK", { statusCode });
+    recordHttpObservation("/api/chat", "POST", statusCode, finished.durationMs || 0);
   }
 }

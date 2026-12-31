@@ -1,3 +1,5 @@
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth-options";
 import {
   getDashboardStats,
   getFindings,
@@ -11,14 +13,17 @@ import DashboardOverviewClient from "@/components/DashboardOverviewClient";
 export const dynamic = "force-dynamic";
 
 export default async function OverviewPage() {
+  const session = await getServerSession(authOptions).catch(() => null);
+  const ownerEmail = session?.user?.email ?? null;
+
   const [stats, findings, prs, savingsByType, savingsByTeam, savingsTrend] =
     await Promise.all([
-      getDashboardStats(),
-      getFindings(),
-      getPullRequests(),
-      getSavingsByType(),
-      getSavingsByTeam(),
-      getSavingsTrend(),
+      getDashboardStats(ownerEmail),
+      getFindings(ownerEmail),
+      getPullRequests(ownerEmail),
+      getSavingsByType(ownerEmail),
+      getSavingsByTeam(ownerEmail),
+      getSavingsTrend(ownerEmail),
     ]);
 
   return (

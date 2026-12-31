@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ApiAuthError, requireApiSession } from "@/lib/auth-options";
+import { circuitBreakers, withRetryAndTimeout } from "@/lib/resilience";
 import {
   getPgPool,
   hasSqlInjectionSignature,
@@ -9,6 +10,11 @@ import {
   validatePostgresUrl,
 } from "@/lib/security";
 import {
+  incrementWorkflowMetric,
+  recordHttpObservation,
+  startTraceSpan,
+} from "@/lib/telemetry";
+import {
   buildArchitectureChangeBundle,
   DependencyProofSummary,
   LoadVerificationMetrics,
@@ -17,6 +23,32 @@ import { AuditLogEntry } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
+
+async function githubFetchJson(
+  operationName: string,
+  url: string,
+  init: RequestInit
+): Promise<Response> {
+  return withRetryAndTimeout(
+    operationName,
+    async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5_000);
+      try {
+        const res = await fetch(url, { ...init, signal: controller.signal });
+        if (res.status === 429 || res.status >= 500) {
+          throw Object.assign(new Error(`GitHub transient HTTP ${res.status}`), {
+            status: res.status,
+          });
+        }
+        return res;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    { maxAttempts: 3, timeoutMs: 5_500, baseDelayMs: 150, breaker: circuitBreakers.githubApi }
+  );
+}
 
 async function openGithubPullRequest(params: {
   repo: string;
@@ -41,9 +73,11 @@ async function openGithubPullRequest(params: {
   };
   const apiBase = `https://api.github.com/repos/${cleanRepo}`;
 
-  const refRes = await fetch(`${apiBase}/git/ref/heads/${encodeURIComponent(params.baseBranch)}`, {
-    headers,
-  });
+  const refRes = await githubFetchJson(
+    "github:getRef",
+    `${apiBase}/git/ref/heads/${encodeURIComponent(params.baseBranch)}`,
+    { headers }
+  );
   if (!refRes.ok) {
     const errText = await refRes.text();
     throw new Error(`Could not resolve base branch '${params.baseBranch}' on ${cleanRepo}: ${errText}`);
@@ -52,18 +86,23 @@ async function openGithubPullRequest(params: {
   const baseSha = refData.object?.sha;
   if (!baseSha) throw new Error("Missing base branch commit SHA from GitHub.");
 
-  const createBranchRes = await fetch(`${apiBase}/git/refs`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ ref: `refs/heads/${params.branchName}`, sha: baseSha }),
-  });
+  const createBranchRes = await githubFetchJson(
+    "github:createRef",
+    `${apiBase}/git/refs`,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ref: `refs/heads/${params.branchName}`, sha: baseSha }),
+    }
+  );
   if (!createBranchRes.ok) {
     const errText = await createBranchRes.text();
     throw new Error(`Failed creating branch ${params.branchName}: ${errText}`);
   }
 
   let existingFileSha: string | undefined;
-  const getFileRes = await fetch(
+  const getFileRes = await githubFetchJson(
+    "github:getFile",
     `${apiBase}/contents/${params.filePath}?ref=${encodeURIComponent(params.branchName)}`,
     { headers }
   );
@@ -72,22 +111,26 @@ async function openGithubPullRequest(params: {
     existingFileSha = fileJson.sha;
   }
 
-  const putFileRes = await fetch(`${apiBase}/contents/${params.filePath}`, {
-    method: "PUT",
-    headers,
-    body: JSON.stringify({
-      message: params.title,
-      content: Buffer.from(params.content, "utf8").toString("base64"),
-      branch: params.branchName,
-      ...(existingFileSha ? { sha: existingFileSha } : {}),
-    }),
-  });
+  const putFileRes = await githubFetchJson(
+    "github:putFile",
+    `${apiBase}/contents/${params.filePath}`,
+    {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({
+        message: params.title,
+        content: Buffer.from(params.content, "utf8").toString("base64"),
+        branch: params.branchName,
+        ...(existingFileSha ? { sha: existingFileSha } : {}),
+      }),
+    }
+  );
   if (!putFileRes.ok) {
     const errText = await putFileRes.text();
     throw new Error(`Failed writing ${params.filePath}: ${errText}`);
   }
 
-  const prRes = await fetch(`${apiBase}/pulls`, {
+  const prRes = await githubFetchJson("github:createPull", `${apiBase}/pulls`, {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -105,32 +148,58 @@ async function openGithubPullRequest(params: {
   return { prUrl: prData.html_url, prNumber: prData.number };
 }
 
-async function persistAuditLogsBestEffort(dbUrl: string, logs: AuditLogEntry[]): Promise<void> {
-  const urlCheck = dbUrl ? validatePostgresUrl(dbUrl) : { valid: false };
+async function persistAuditLogsBestEffort(
+  dbUrl: string,
+  ownerEmail: string,
+  logs: AuditLogEntry[],
+  allowPrivateHosts: boolean
+): Promise<void> {
+  const urlCheck = dbUrl ? validatePostgresUrl(dbUrl, { allowPrivateHosts }) : { valid: false };
   if (!urlCheck.valid || !urlCheck.sanitizedUrl || logs.length === 0) return;
 
   const pool = getPgPool(urlCheck.sanitizedUrl);
+  const client = await pool.connect();
   try {
-    for (const log of logs) {
-      await pool.query(
-        `INSERT INTO audit_log (event_type, severity, actor, resource_id, summary, details)
-         VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
-        [
-          log.event_type,
-          log.severity,
-          log.actor,
-          log.resource_id,
-          log.summary,
-          JSON.stringify(log.details || {}),
-        ]
+    await client.query("BEGIN");
+    await client
+      .query(`ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS owner_email VARCHAR(255);`)
+      .catch(() => {});
+
+    const values: string[] = [];
+    const params: unknown[] = [];
+    logs.forEach((log, idx) => {
+      const o = idx * 7;
+      values.push(
+        `($${o + 1}, $${o + 2}, $${o + 3}, $${o + 4}, $${o + 5}, $${o + 6}, $${o + 7}::jsonb)`
       );
-    }
+      params.push(
+        log.event_type,
+        log.severity,
+        log.actor,
+        ownerEmail,
+        log.resource_id,
+        log.summary,
+        JSON.stringify(log.details || {})
+      );
+    });
+    await client.query(
+      `INSERT INTO audit_log (event_type, severity, actor, owner_email, resource_id, summary, details)
+       VALUES ${values.join(", ")}`,
+      params
+    );
+    await client.query("COMMIT");
   } catch {
-    // Non-blocking audit persistence
+    await client.query("ROLLBACK").catch(() => {});
+  } finally {
+    client.release();
   }
 }
 
 export async function POST(req: NextRequest) {
+  const trace = startTraceSpan("api.terraform.propose", req.headers.get("traceparent"), {
+    route: "/api/terraform/propose",
+  });
+  let statusCode = 200;
   try {
     const session = await requireApiSession({ requireWrite: true });
     const body = await readJsonBodyWithLimit<{
@@ -258,24 +327,32 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const dbUrl = (body.azureDbUrl || process.env.DATABASE_URL || "").trim();
-    await persistAuditLogsBestEffort(dbUrl, bundle.auditLogs);
+    const userDb = (body.azureDbUrl || "").trim();
+    const envDb = (process.env.DATABASE_URL || "").trim();
+    const dbUrl = userDb || envDb;
+    await persistAuditLogsBestEffort(dbUrl, session.email, bundle.auditLogs, !userDb);
 
-    return NextResponse.json({
-      ok: true,
-      githubCreated,
-      pr: bundle.pr,
-      hclContent: bundle.hclContent,
-      movesHcl: bundle.movesHcl,
-      filePath: bundle.filePath,
-      securityChecks: bundle.securityChecks,
-      auditLogs: bundle.auditLogs,
-    });
+    incrementWorkflowMetric("terraform_propose", githubCreated ? "github_pr" : "bundle");
+    return NextResponse.json(
+      {
+        ok: true,
+        githubCreated,
+        pr: bundle.pr,
+        hclContent: bundle.hclContent,
+        movesHcl: bundle.movesHcl,
+        filePath: bundle.filePath,
+        securityChecks: bundle.securityChecks,
+        auditLogs: bundle.auditLogs,
+      },
+      { headers: { "X-Trace-Id": trace.span.traceId, traceparent: trace.traceparent } }
+    );
   } catch (err: unknown) {
     if (err instanceof ApiAuthError || err instanceof PayloadTooLargeError || err instanceof InvalidJsonError) {
+      statusCode = err.statusCode;
+      incrementWorkflowMetric("terraform_propose", "rejected");
       return NextResponse.json(
         { ok: false, code: "REQUEST_REJECTED", error: err.message },
-        { status: err.statusCode }
+        { status: err.statusCode, headers: { "X-Trace-Id": trace.span.traceId } }
       );
     }
     const typed = err as Error & {
@@ -284,6 +361,8 @@ export async function POST(req: NextRequest) {
       auditLog?: AuditLogEntry;
     };
     const status = typed.code === "TERRAFORM_SECURITY_BLOCKED" ? 403 : 422;
+    statusCode = status;
+    incrementWorkflowMetric("terraform_propose", status === 403 ? "guardrail_blocked" : "failed");
     return NextResponse.json(
       {
         ok: false,
@@ -292,7 +371,10 @@ export async function POST(req: NextRequest) {
         securityChecks: typed.securityChecks,
         auditLog: typed.auditLog,
       },
-      { status }
+      { status, headers: { "X-Trace-Id": trace.span.traceId } }
     );
+  } finally {
+    const finished = trace.finish(statusCode >= 500 ? "ERROR" : "OK", { statusCode });
+    recordHttpObservation("/api/terraform/propose", "POST", statusCode, finished.durationMs || 0);
   }
 }

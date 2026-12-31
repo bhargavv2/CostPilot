@@ -1,0 +1,77 @@
+{
+  "title": "CostPilot Production Observability",
+  "uid": "costpilot-prod-v1",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "API Request Rate by Route & Status",
+      "targets": [
+        {
+          "expr": "sum by (route, status) (rate(costpilot_http_requests_total[1m]))",
+          "legendFormat": "{{route}} ({{status}})"
+        }
+      ],
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "API P95 & P99 Latency (ms)",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, route) (rate(costpilot_http_request_duration_ms_bucket[5m])))",
+          "legendFormat": "P95 {{route}}"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le, route) (rate(costpilot_http_request_duration_ms_bucket[5m])))",
+          "legendFormat": "P99 {{route}}"
+        }
+      ],
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Upstream Circuit Breakers (0=Closed, 1=Open)",
+      "targets": [
+        {
+          "expr": "costpilot_circuit_breaker_state",
+          "legendFormat": "{{service}}"
+        }
+      ],
+      "gridPos": { "x": 0, "y": 8, "w": 8, "h": 6 }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Workflow Events (AWS Scans, Terraform Proposals, Chatbot)",
+      "targets": [
+        {
+          "expr": "sum by (workflow, outcome) (rate(costpilot_workflow_events_total[5m]))",
+          "legendFormat": "{{workflow}}:{{outcome}}"
+        }
+      ],
+      "gridPos": { "x": 8, "y": 8, "w": 8, "h": 6 }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Process RSS Memory (MB) & DB Pools",
+      "targets": [
+        {
+          "expr": "costpilot_process_resident_memory_bytes / 1048576",
+          "legendFormat": "RSS MB"
+        },
+        {
+          "expr": "costpilot_db_pool_active",
+          "legendFormat": "Active DB Pools"
+        }
+      ],
+      "gridPos": { "x": 16, "y": 8, "w": 8, "h": 6 }
+    }
+  ]
+}

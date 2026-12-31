@@ -12,7 +12,11 @@ import {
   buildArchitectureChangeBundle,
   verifyTerraformSecurity,
 } from "../lib/terraform-security";
-import { signResetToken, verifyResetToken } from "../lib/reset-token";
+import {
+  clearConsumedResetTokensForTest,
+  signResetToken,
+  verifyResetToken,
+} from "../lib/reset-token";
 import {
   decryptField,
   encryptField,
@@ -23,7 +27,29 @@ import {
   validatePostgresUrl,
   verifyPasswordScrypt,
 } from "../lib/security";
-import { BoundedSlidingWindowLimiter, resolveRateLimitPolicy } from "../lib/rate-limit";
+import {
+  BoundedSlidingWindowLimiter,
+  checkApiRateLimit,
+  edgeRateLimiter,
+  getRedisLimiterBreakerState,
+  resetRedisLimiterBreakerForTest,
+  resolveRateLimitPolicy,
+} from "../lib/rate-limit";
+import {
+  CircuitBreaker,
+  CircuitOpenError,
+  computeBackoffDelayMs,
+  withRetryAndTimeout,
+} from "../lib/resilience";
+import {
+  clearTelemetryForTest,
+  getRecentTraceSpans,
+  incrementWorkflowMetric,
+  recordHttpObservation,
+  renderPrometheusMetrics,
+  startTraceSpan,
+} from "../lib/telemetry";
+import { getDashboardStats, getFindings } from "../lib/db";
 import {
   buildChatbotContext,
   clearChatbotCache,
@@ -739,6 +765,139 @@ async function runAsyncChatbotTests(): Promise<void> {
     // 4. Tenant-isolated browser/cache key derivation prevents Tenant B reading Tenant A state
     const keyFor = (email: string) => `costpilot_aws_${email.trim().toLowerCase()}`;
     assert.notEqual(keyFor("Alice@TenantA.io"), keyFor("Bob@TenantB.io"));
+  });
+
+  // ---------------------------------------------------------------------------
+  // 8. Reset Token Single-Use Replay Protection, Resilience, Redis & Telemetry
+  // ---------------------------------------------------------------------------
+  await testAsync("Reset token single-use jti replay guard blocks token reuse", async () => {
+    clearConsumedResetTokensForTest();
+    process.env.NEXTAUTH_SECRET = "verify-secret-32-chars-minimum-x";
+    const tok = signResetToken("replay-user@acme.io", 60_000);
+    const first = verifyResetToken(tok, "replay-user@acme.io", { consume: true });
+    assert.equal(first.valid, true);
+    const replay = verifyResetToken(tok, "replay-user@acme.io", { consume: true });
+    assert.equal(replay.valid, false);
+    assert.ok(replay.error?.includes("already been used"));
+  });
+
+  await testAsync("Resilience backoff+jitter retries transient AWS throttling and trips circuit breaker", async () => {
+    const breaker = new CircuitBreaker("aws-test-ec2", { failureThreshold: 2, cooldownMs: 1_500 });
+    let attempts = 0;
+    const sleeps: number[] = [];
+
+    const recovered = await withRetryAndTimeout(
+      "ec2:DescribeInstances",
+      async () => {
+        attempts += 1;
+        if (attempts === 1) {
+          throw Object.assign(new Error("Rate exceeded"), { name: "ThrottlingException" });
+        }
+        return "ec2-ok";
+      },
+      { maxAttempts: 3, timeoutMs: 1_000, breaker, sleepFn: async (ms) => { sleeps.push(ms); } }
+    );
+    assert.equal(recovered, "ec2-ok");
+    assert.equal(attempts, 2);
+    assert.equal(sleeps.length, 1);
+
+    // Deterministic jitter stays within bounded exponential cap
+    const j1 = computeBackoffDelayMs(0, 100, 1_000, () => 0.5);
+    const j2 = computeBackoffDelayMs(2, 100, 1_000, () => 0.5);
+    assert.ok(j1 === 50 && j2 === 200);
+
+    // Sustained failures trip breaker to open -> immediate CircuitOpenError fail-fast
+    for (let i = 0; i < 2; i += 1) {
+      await assert.rejects(() =>
+        withRetryAndTimeout(
+          "ec2:Fail",
+          async () => {
+            throw Object.assign(new Error("503 Service Unavailable"), { statusCode: 503 });
+          },
+          { maxAttempts: 1, timeoutMs: 500, breaker }
+        )
+      );
+    }
+    assert.equal(breaker.getState(), "open");
+    await assert.rejects(
+      () => withRetryAndTimeout("ec2:Blocked", async () => "never", { breaker }),
+      CircuitOpenError
+    );
+  });
+
+  await testAsync("Redis atomic Lua rate limiter enforces consistent cross-instance limits & circuit failover", async () => {
+    resetRedisLimiterBreakerForTest();
+    edgeRateLimiter.clear();
+    const prevUrl = process.env.UPSTASH_REDIS_REST_URL;
+    const prevTok = process.env.UPSTASH_REDIS_REST_TOKEN;
+    const origFetch = globalThis.fetch;
+
+    const sharedRedisCounts = new Map<string, number>();
+    process.env.UPSTASH_REDIS_REST_URL = "http://127.0.0.1:63799";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "local-redis-test-token";
+
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      const cmd = JSON.parse(String(init?.body || "[]")) as unknown[];
+      if (cmd[0] === "EVAL") {
+        const key = String(cmd[3]);
+        const nextVal = (sharedRedisCounts.get(key) || 0) + 1;
+        sharedRedisCounts.set(key, nextVal);
+        return new Response(JSON.stringify({ result: [nextVal, 60] }), { status: 200 });
+      }
+      throw new Error("Simulated Redis connection refused");
+    }) as typeof fetch;
+
+    try {
+      // Simulate 20 requests split alternating across Instance A & Instance B -> 21st blocked cleanly
+      for (let i = 1; i <= 20; i += 1) {
+        const d = await checkApiRateLimit("/api/terraform/propose", "198.51.100.77");
+        assert.equal(d.allowed, true);
+        assert.equal(d.distributed, true);
+        assert.equal(d.backend, "redis-lua");
+      }
+      const blocked21 = await checkApiRateLimit("/api/terraform/propose", "198.51.100.77");
+      assert.equal(blocked21.allowed, false);
+
+      // Simulate Redis outage -> 3 consecutive errors open Redis circuit breaker and fall back cleanly
+      globalThis.fetch = (async () => {
+        throw new Error("ECONNREFUSED");
+      }) as typeof fetch;
+      for (let i = 0; i < 3; i += 1) {
+        const fb = await checkApiRateLimit("/api/chat", `203.0.113.${i}`);
+        assert.equal(fb.allowed, true);
+        assert.equal(fb.distributed, false);
+        assert.equal(fb.backend, "memory-fallback");
+      }
+      assert.equal(getRedisLimiterBreakerState().open, true);
+    } finally {
+      globalThis.fetch = origFetch;
+      if (prevUrl === undefined) delete process.env.UPSTASH_REDIS_REST_URL;
+      else process.env.UPSTASH_REDIS_REST_URL = prevUrl;
+      if (prevTok === undefined) delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      else process.env.UPSTASH_REDIS_REST_TOKEN = prevTok;
+      resetRedisLimiterBreakerForTest();
+    }
+  });
+
+  await testAsync("OpenTelemetry traceparent, Prometheus metrics, and tenant db scoping behave cleanly", async () => {
+    clearTelemetryForTest();
+    const trace = startTraceSpan("verify.workflow", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01");
+    const fin = trace.finish("OK", { route: "/api/chat" });
+    assert.equal(fin.traceId, "4bf92f3577b34da6a3ce929d0e0e4736");
+    assert.equal(fin.parentSpanId, "00f067aa0ba902b7");
+    assert.equal(getRecentTraceSpans().length, 1);
+
+    recordHttpObservation("/api/chat", "POST", 200, 12.5);
+    incrementWorkflowMetric("aws_scan", "success");
+    const prom = renderPrometheusMetrics();
+    assert.ok(prom.includes('costpilot_http_requests_total{route="/api/chat",method="POST",status="200"} 1'));
+    assert.ok(prom.includes('costpilot_workflow_events_total{workflow="aws_scan",outcome="success"} 1'));
+    assert.ok(prom.includes("costpilot_circuit_breaker_state"));
+
+    // Tenant DB helpers without ownerEmail must return safe demo state and never expose unauthenticated DB rows
+    const statsNoTenant = await getDashboardStats(null);
+    const findingsNoTenant = await getFindings(null);
+    assert.ok(statsNoTenant.findings_count > 0 && findingsNoTenant.length > 0);
   });
 
   console.log(`\nAll ${passed} dashboard verification tests passed.`);

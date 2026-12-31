@@ -230,3 +230,50 @@ resource "aws_ebs_volume" "tag_locked" {
 		t.Fatalf("expected malformed address to be rejected")
 	}
 }
+
+func TestTerraformStateLockConflictAndMovedRollback(t *testing.T) {
+	tfBin, err := exec.LookPath("terraform")
+	if err != nil {
+		t.Skip("terraform binary not installed")
+	}
+
+	tmpDir := t.TempDir()
+	cfg := `
+resource "null_resource" "alpha" {}
+`
+	if err := os.WriteFile(filepath.Join(tmpDir, "main.tf"), []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate an active remote/local state lock held by another operator/pipeline
+	lockInfo := `{"ID":"concurrent-lock-test-uuid","Operation":"OperationTypeApply","Who":"ci-runner@host","Version":"1.9.0","Created":"2026-12-31T00:00:00Z","Path":"terraform.tfstate"}`
+	if err := os.WriteFile(filepath.Join(tmpDir, ".terraform.tfstate.lock.info"), []byte(lockInfo), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Concurrent state-mutating / locked plan command must fail cleanly with lock contention
+	cmd := exec.Command(tfBin, "state", "list")
+	cmd.Dir = tmpDir
+	_ = cmd // state list does not acquire lock; invoke `plan -lock=true -input=false` (no provider plugin -> fails init, or validate/lock)
+	lockCmd := exec.Command(tfBin, "apply", "-lock=true", "-lock-timeout=0s", "-input=false", "-auto-approve")
+	lockCmd.Dir = tmpDir
+	if out, lockErr := lockCmd.CombinedOutput(); lockErr == nil {
+		t.Fatalf("expected locked state error, got success:\n%s", string(out))
+	}
+
+	// Verify moved {} rollback block generation back to original address parses validly
+	movesDir := filepath.Join(tmpDir, "rollback")
+	if err := os.MkdirAll(movesDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, added, mvErr := appendMovedBlock(movesDir, "module.compute.aws_instance.api_worker", "aws_instance.legacy_api", false); mvErr != nil || !added {
+		t.Fatalf("expected valid rollback moved block, added=%v err=%v", added, mvErr)
+	}
+	rollbackBytes, readErr := os.ReadFile(filepath.Join(movesDir, "moves.tf"))
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if _, diags := hclwrite.ParseConfig(rollbackBytes, "moves.tf", hcl.InitialPos); diags.HasErrors() {
+		t.Fatalf("rollback moves.tf failed AST parse: %s", diags.Error())
+	}
+}

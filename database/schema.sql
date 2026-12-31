@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS findings (
     id                     UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
     scan_id                UUID          REFERENCES scans(id) ON DELETE CASCADE,
     account_id             VARCHAR(32),
+    owner_email            VARCHAR(255),
     resource_id            VARCHAR(255)  NOT NULL,
     resource_type          VARCHAR(50)   NOT NULL,
     resource_name          VARCHAR(255),
@@ -78,6 +79,7 @@ CREATE TABLE IF NOT EXISTS findings (
 CREATE TABLE IF NOT EXISTS recommendations (
     id                UUID          PRIMARY KEY DEFAULT gen_random_uuid(),
     finding_id        UUID          REFERENCES findings(id) ON DELETE CASCADE,
+    owner_email       VARCHAR(255),
     action            VARCHAR(20)   NOT NULL
                       CHECK (action IN ('delete', 'resize', 'ignore')),
     risk_level        VARCHAR(10)   NOT NULL
@@ -119,6 +121,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
     event_type        VARCHAR(64)  NOT NULL,
     severity          VARCHAR(16)  NOT NULL DEFAULT 'info',
     actor             VARCHAR(255),
+    owner_email       VARCHAR(255),
     resource_id       VARCHAR(255),
     finding_id        UUID         REFERENCES findings(id) ON DELETE SET NULL,
     recommendation_id UUID         REFERENCES recommendations(id) ON DELETE SET NULL,
@@ -127,16 +130,32 @@ CREATE TABLE IF NOT EXISTS audit_log (
     created_at        TIMESTAMPTZ  DEFAULT NOW()
 );
 
+-- 7. Single-Use Password Reset Replay Protection ------------------------------
+CREATE TABLE IF NOT EXISTS used_reset_tokens (
+    token_jti  VARCHAR(64)  PRIMARY KEY,
+    email      VARCHAR(255) NOT NULL,
+    expires_at TIMESTAMPTZ  NOT NULL,
+    used_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
 -- Indexes for high-concurrency analytical & multi-tenant queries --------------
 CREATE INDEX IF NOT EXISTS idx_users_email                ON users(email);
 CREATE INDEX IF NOT EXISTS idx_accounts_owner_email       ON accounts(owner_email);
-CREATE INDEX IF NOT EXISTS idx_scans_owner_email          ON scans(owner_email);
+CREATE INDEX IF NOT EXISTS idx_scans_owner_created        ON scans(owner_email, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_scans_account_created      ON scans(account_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_findings_owner_created     ON findings(owner_email, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_findings_account_status    ON findings(account_id, status);
 CREATE INDEX IF NOT EXISTS idx_findings_status            ON findings(status);
 CREATE INDEX IF NOT EXISTS idx_findings_scan_id           ON findings(scan_id);
+CREATE INDEX IF NOT EXISTS idx_findings_created_desc      ON findings(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_recommendations_finding_id ON recommendations(finding_id);
 CREATE INDEX IF NOT EXISTS idx_recommendations_pr_status  ON recommendations(pr_status);
+CREATE INDEX IF NOT EXISTS idx_recommendations_pr_created ON recommendations(created_at DESC) WHERE pr_number IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_war_owner_reviewed         ON well_architected_reviews(owner_email, reviewed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_log_actor_created    ON audit_log(actor, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_log_event_type       ON audit_log(event_type);
-CREATE INDEX IF NOT EXISTS idx_audit_log_created_at       ON audit_log(created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_log_created_at       ON audit_log(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_used_reset_tokens_exp      ON used_reset_tokens(expires_at);
 
 -- Read-only role for dashboard & Azure Data Studio reporting ------------------
 -- NOTE: In production, rotate this role's password immediately via:

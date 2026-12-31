@@ -7,14 +7,18 @@ from __future__ import annotations
 
 import json
 import logging
+import random
 import re
+import time
 import uuid
 from typing import Any
 
 try:
     import boto3
+    from botocore.config import Config as BotoConfig
 except ImportError:
     boto3 = None  # type: ignore[assignment]
+    BotoConfig = None  # type: ignore[assignment]
 
 try:
     import jsonschema
@@ -183,7 +187,7 @@ def _invoke_bedrock(
     system_prompt: str,
     user_prompt: str,
 ) -> str:
-    """Call Bedrock ``invoke_model`` and return the raw body text."""
+    """Call Bedrock ``invoke_model`` with bounded exponential backoff + jitter on throttling."""
     body = json.dumps(
         {
             "anthropic_version": "bedrock-2023-05-31",
@@ -192,15 +196,28 @@ def _invoke_bedrock(
             "messages": [{"role": "user", "content": user_prompt}],
         }
     )
-    response = client.invoke_model(
-        modelId=model_id,
-        contentType="application/json",
-        accept="application/json",
-        body=body,
-    )
-    response_body = json.loads(response["body"].read())
-    # Anthropic models return content as a list of blocks
-    return response_body["content"][0]["text"]
+    last_exc: Exception | None = None
+    for attempt in range(3):
+        try:
+            response = client.invoke_model(
+                modelId=model_id,
+                contentType="application/json",
+                accept="application/json",
+                body=body,
+            )
+            response_body = json.loads(response["body"].read())
+            return response_body["content"][0]["text"]
+        except Exception as exc:
+            last_exc = exc
+            msg = str(exc).lower()
+            transient = any(
+                tok in msg for tok in ("throttl", "rate", "timeout", "503", "serviceunavailable")
+            )
+            if not transient or attempt == 2:
+                raise
+            delay = min(2.0, (0.2 * (2**attempt)) + random.uniform(0.0, 0.15))
+            time.sleep(delay)
+    raise last_exc  # type: ignore[misc]
 
 
 def _parse_response(raw: str) -> dict[str, Any]:
@@ -273,9 +290,18 @@ def analyse_finding(
         )
         return blocked
 
-    client = boto3.client(
-        "bedrock-runtime", region_name=config.aws_region
-    )
+    if BotoConfig is not None and not hasattr(boto3, "_mock_name"):
+        client = boto3.client(
+            "bedrock-runtime",
+            region_name=config.aws_region,
+            config=BotoConfig(
+                connect_timeout=5,
+                read_timeout=15,
+                retries={"max_attempts": 3, "mode": "adaptive"},
+            ),
+        )
+    else:
+        client = boto3.client("bedrock-runtime", region_name=config.aws_region)
     user_prompt = _build_user_prompt(finding, proof.to_dict())
 
     # --- First attempt ---

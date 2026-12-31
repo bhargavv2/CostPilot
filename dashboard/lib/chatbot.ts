@@ -1,4 +1,5 @@
 import { sanitizeForAi } from "./aws-pricing";
+import { circuitBreakers, withRetryAndTimeout } from "./resilience";
 import {
   DEMO_ARCHITECTURE_COMPARISON,
   DEMO_FINDINGS,
@@ -749,40 +750,60 @@ async function callGeminiFreeModel(
   systemInstruction: string,
   contents: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }>
 ): Promise<{ ok: boolean; text?: string; status?: number }> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 7500);
+  if (!circuitBreakers.geminiAi.canExecute()) {
+    return { ok: false, status: 503 };
+  }
 
   try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+    return await withRetryAndTimeout(
+      `gemini:${model}`,
+      async () => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 7500);
+        try {
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "x-goog-api-key": apiKey,
+              },
+              body: JSON.stringify({
+                systemInstruction: { parts: [{ text: systemInstruction }] },
+                contents,
+                generationConfig: {
+                  temperature: 0.35,
+                  maxOutputTokens: 500,
+                },
+              }),
+              signal: controller.signal,
+            }
+          );
+
+          if (res.status === 429 || res.status >= 500) {
+            throw Object.assign(new Error(`Gemini HTTP ${res.status}`), { status: res.status });
+          }
+          if (!res.ok) return { ok: false, status: res.status };
+
+          const json = (await res.json()) as {
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          };
+          const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+          return rawText ? { ok: true, text: rawText } : { ok: false, status: 502 };
+        } finally {
+          clearTimeout(timer);
+        }
+      },
       {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemInstruction }] },
-          contents,
-          generationConfig: {
-            temperature: 0.35,
-            maxOutputTokens: 500,
-          },
-        }),
-        signal: controller.signal,
+        maxAttempts: 2,
+        timeoutMs: 8000,
+        baseDelayMs: 150,
+        breaker: circuitBreakers.geminiAi,
       }
     );
-
-    if (!res.ok) return { ok: false, status: res.status };
-    const json = (await res.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-    return rawText ? { ok: true, text: rawText } : { ok: false, status: 502 };
   } catch {
-    return { ok: false };
-  } finally {
-    clearTimeout(timer);
+    return { ok: false, status: 503 };
   }
 }
 

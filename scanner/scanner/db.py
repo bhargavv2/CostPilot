@@ -33,10 +33,13 @@ logger = logging.getLogger(__name__)
 _pool: Optional[psycopg2.pool.ThreadedConnectionPool] = None
 
 
-def _ssl_kwargs(dsn: str) -> dict[str, str]:
-    """Enforce TLS when connecting to remote managed PostgreSQL hosts."""
+def _ssl_kwargs(dsn: str) -> dict[str, Any]:
+    """Enforce TLS, connect timeout, and statement timeout on remote PostgreSQL hosts."""
     lower = dsn.lower()
-    kwargs: dict[str, str] = {}
+    kwargs: dict[str, Any] = {
+        "connect_timeout": 5,
+        "options": "-c statement_timeout=8000",
+    }
     root_cert = os.environ.get("DB_SSL_ROOT_CERT", "").strip()
     if root_cert:
         kwargs["sslmode"] = "verify-full"
@@ -236,6 +239,54 @@ def create_finding(
         is_protected,
     )
     return finding_id
+
+
+def create_findings_batch(
+    scan_id: uuid.UUID,
+    items: list[dict[str, Any]],
+) -> list[uuid.UUID]:
+    """Insert multiple findings inside one transactional multi-row batch (avoids N+1 writes)."""
+    if not items:
+        return []
+    rows = []
+    ids: list[uuid.UUID] = []
+    for item in items:
+        finding_id = uuid.uuid4()
+        is_protected = bool(item.get("is_protected", False))
+        status = "ignored" if is_protected else str(item.get("status", "open"))
+        ids.append(finding_id)
+        rows.append(
+            (
+                finding_id,
+                scan_id,
+                item["resource_id"],
+                item["resource_type"],
+                item.get("resource_name"),
+                item["region"],
+                item["issue"],
+                json.dumps(item.get("metrics", {})),
+                item.get("tf_address"),
+                Decimal(str(item.get("estimated_monthly_cost", 0.0))),
+                is_protected,
+                status,
+            )
+        )
+
+    with _get_conn() as conn:
+        with conn.cursor() as cur:
+            psycopg2.extras.execute_values(
+                cur,
+                """
+                INSERT INTO findings
+                       (id, scan_id, resource_id, resource_type, resource_name,
+                        region, issue, metrics, tf_address,
+                        estimated_monthly_cost, is_protected, status)
+                VALUES %s
+                """,
+                rows,
+            )
+    logger.info("Batch inserted %d findings for scan %s", len(ids), scan_id)
+    return ids
 
 
 def get_unprocessed_findings(limit: int = 100) -> list[dict[str, Any]]:

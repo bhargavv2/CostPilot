@@ -30,7 +30,14 @@ except ImportError:
 
 from scanner import __version__
 from scanner.config import Config
-from scanner.db import close_pool, create_finding, create_scan, init_pool, update_scan
+from scanner.db import (
+    close_pool,
+    create_finding,
+    create_findings_batch,
+    create_scan,
+    init_pool,
+    update_scan,
+)
 from scanner.scanners import ALL_SCANNERS
 from scanner.scanners.base import BaseScanner, Finding
 
@@ -385,19 +392,23 @@ def _run_scanner(
         findings: list[Finding] = scanner.scan()
         elapsed = time.monotonic() - start
 
-        for f in findings:
-            create_finding(
-                scan_id,
-                resource_id=f.resource_id,
-                resource_type=f.resource_type,
-                resource_name=f.resource_name,
-                region=f.region,
-                issue=f.issue,
-                metrics=f.metrics,
-                tf_address=f.tf_address,
-                estimated_monthly_cost=f.estimated_monthly_cost,
-                is_protected=f.is_protected,
-            )
+        create_findings_batch(
+            scan_id,
+            [
+                {
+                    "resource_id": f.resource_id,
+                    "resource_type": f.resource_type,
+                    "resource_name": f.resource_name,
+                    "region": f.region,
+                    "issue": f.issue,
+                    "metrics": f.metrics,
+                    "tf_address": f.tf_address,
+                    "estimated_monthly_cost": f.estimated_monthly_cost,
+                    "is_protected": f.is_protected,
+                }
+                for f in findings
+            ],
+        )
 
         # We don't have a true "resources_scanned" counter at this level;
         # individual scanners log that. Use findings count as a proxy for

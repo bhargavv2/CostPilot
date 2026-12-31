@@ -21,6 +21,7 @@ import {
   RawRdsInstance,
 } from "./aws-analyzer";
 import { round2, sanitizeForAi } from "./aws-pricing";
+import { circuitBreakers, withRetryAndTimeout } from "./resilience";
 import { AwsBillingBreakdown, LiveScanResult } from "./types";
 
 export class AwsScanError extends Error {
@@ -159,7 +160,11 @@ async function resolveCredentials(input: ScanRequestInput): Promise<{
 async function getEnabledRegions(credentials: AwsCredentials, primaryRegion: string): Promise<string[]> {
   try {
     const ec2 = new EC2Client({ region: primaryRegion, credentials, maxAttempts: 1 });
-    const res = await withTimeout(ec2.send(new DescribeRegionsCommand({ AllRegions: false })), 3500);
+    const res = await withRetryAndTimeout(
+      "ec2:DescribeRegions",
+      () => ec2.send(new DescribeRegionsCommand({ AllRegions: false })),
+      { maxAttempts: 2, timeoutMs: 3500, baseDelayMs: 120, breaker: circuitBreakers.awsEc2 }
+    );
     const regions = (res.Regions || [])
       .map((r) => r.RegionName)
       .filter((r): r is string => Boolean(r));
@@ -167,7 +172,7 @@ async function getEnabledRegions(credentials: AwsCredentials, primaryRegion: str
       return [primaryRegion, ...regions.filter((r) => r !== primaryRegion)];
     }
   } catch {
-    // Fall back to common regions when DescribeRegions is restricted
+    // Fall back to common regions when DescribeRegions is restricted or circuit open
   }
   const fallback = [primaryRegion, "us-east-1", "us-east-2", "us-west-2", "ap-south-1", "eu-west-1"];
   return Array.from(new Set(fallback));
@@ -218,15 +223,17 @@ async function fetchCloudWatchCpu(
     });
 
     try {
-      const res = await withTimeout(
-        cw.send(
-          new GetMetricDataCommand({
-            StartTime: startTime,
-            EndTime: now,
-            MetricDataQueries: queries,
-          })
-        ),
-        4000
+      const res = await withRetryAndTimeout(
+        "cloudwatch:GetMetricData",
+        () =>
+          cw.send(
+            new GetMetricDataCommand({
+              StartTime: startTime,
+              EndTime: now,
+              MetricDataQueries: queries,
+            })
+          ),
+        { maxAttempts: 2, timeoutMs: 4000, baseDelayMs: 150, breaker: circuitBreakers.awsCloudWatch }
       );
 
       for (const r of res.MetricDataResults || []) {
@@ -266,11 +273,31 @@ async function scanSingleRegion(
   const rdsClient = new RDSClient({ region, credentials, maxAttempts: 1 });
 
   const [ec2Res, ebsRes, eipRes, natRes, rdsRes] = await Promise.allSettled([
-    withTimeout(ec2Client.send(new DescribeInstancesCommand({})), 2500),
-    withTimeout(ec2Client.send(new DescribeVolumesCommand({})), 2500),
-    withTimeout(ec2Client.send(new DescribeAddressesCommand({})), 2500),
-    withTimeout(ec2Client.send(new DescribeNatGatewaysCommand({})), 2500),
-    withTimeout(rdsClient.send(new DescribeDBInstancesCommand({})), 2500),
+    withRetryAndTimeout(
+      `ec2:DescribeInstances(${region})`,
+      () => ec2Client.send(new DescribeInstancesCommand({})),
+      { maxAttempts: 2, timeoutMs: 2500, baseDelayMs: 120, breaker: circuitBreakers.awsEc2 }
+    ),
+    withRetryAndTimeout(
+      `ec2:DescribeVolumes(${region})`,
+      () => ec2Client.send(new DescribeVolumesCommand({})),
+      { maxAttempts: 2, timeoutMs: 2500, baseDelayMs: 120, breaker: circuitBreakers.awsEc2 }
+    ),
+    withRetryAndTimeout(
+      `ec2:DescribeAddresses(${region})`,
+      () => ec2Client.send(new DescribeAddressesCommand({})),
+      { maxAttempts: 2, timeoutMs: 2500, baseDelayMs: 120, breaker: circuitBreakers.awsEc2 }
+    ),
+    withRetryAndTimeout(
+      `ec2:DescribeNatGateways(${region})`,
+      () => ec2Client.send(new DescribeNatGatewaysCommand({})),
+      { maxAttempts: 2, timeoutMs: 2500, baseDelayMs: 120, breaker: circuitBreakers.awsEc2 }
+    ),
+    withRetryAndTimeout(
+      `rds:DescribeDBInstances(${region})`,
+      () => rdsClient.send(new DescribeDBInstancesCommand({})),
+      { maxAttempts: 2, timeoutMs: 2500, baseDelayMs: 120, breaker: circuitBreakers.awsEc2 }
+    ),
   ]);
 
   const ec2: RawEc2Instance[] = [];
@@ -391,26 +418,30 @@ async function fetchCostExplorerBilling(credentials: AwsCredentials): Promise<Aw
 
   try {
     const [dailyRes, mtdRes] = await Promise.all([
-      withTimeout(
-        ce.send(
-          new GetCostAndUsageCommand({
-            TimePeriod: { Start: isoDay(thirtyDaysAgo), End: isoDay(tomorrow) },
-            Granularity: "DAILY",
-            Metrics: ["UnblendedCost"],
-          })
-        ),
-        4500
+      withRetryAndTimeout(
+        "ce:GetCostAndUsage(daily)",
+        () =>
+          ce.send(
+            new GetCostAndUsageCommand({
+              TimePeriod: { Start: isoDay(thirtyDaysAgo), End: isoDay(tomorrow) },
+              Granularity: "DAILY",
+              Metrics: ["UnblendedCost"],
+            })
+          ),
+        { maxAttempts: 2, timeoutMs: 4500, baseDelayMs: 150, breaker: circuitBreakers.awsCostExplorer }
       ),
-      withTimeout(
-        ce.send(
-          new GetCostAndUsageCommand({
-            TimePeriod: { Start: isoDay(monthStart), End: isoDay(tomorrow) },
-            Granularity: "MONTHLY",
-            Metrics: ["UnblendedCost"],
-            GroupBy: [{ Type: "DIMENSION", Key: "SERVICE" }],
-          })
-        ),
-        4500
+      withRetryAndTimeout(
+        "ce:GetCostAndUsage(monthly)",
+        () =>
+          ce.send(
+            new GetCostAndUsageCommand({
+              TimePeriod: { Start: isoDay(monthStart), End: isoDay(tomorrow) },
+              Granularity: "MONTHLY",
+              Metrics: ["UnblendedCost"],
+              GroupBy: [{ Type: "DIMENSION", Key: "SERVICE" }],
+            })
+          ),
+        { maxAttempts: 2, timeoutMs: 4500, baseDelayMs: 150, breaker: circuitBreakers.awsCostExplorer }
       ),
     ]);
 
