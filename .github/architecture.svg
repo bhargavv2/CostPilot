@@ -82,18 +82,18 @@
   <text x="608" y="129" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="9.8" fill="#7dd3fc">NextAuth · Middleware · K8s HPA</text>
 
   <rect x="52" y="146" width="176" height="62" rx="7" fill="#0b101b" stroke="#283548" />
-  <text x="62" y="164" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#f1f5f9">Identity &amp; RBAC</text>
-  <text x="62" y="180" font-family="ui-monospace, monospace" font-size="9.3" fill="#94a3b8">Google/GitHub + scrypt</text>
-  <text x="62" y="196" font-family="ui-monospace, monospace" font-size="9.3" fill="#94a3b8">HMAC Gmail · 5-fail lock</text>
+  <text x="52" y="164" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#f1f5f9">Identity &amp; RBAC</text>
+  <text x="52" y="180" font-family="ui-monospace, monospace" font-size="9.3" fill="#94a3b8">Google/GitHub + scrypt</text>
+  <text x="52" y="196" font-family="ui-monospace, monospace" font-size="9.3" fill="#94a3b8">Single-Use jti Reset</text>
 
   <rect x="240" y="146" width="184" height="62" rx="7" fill="#0b101b" stroke="#283548" />
-  <text x="250" y="164" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#f1f5f9">Edge DDoS &amp; Headers</text>
-  <text x="250" y="180" font-family="ui-monospace, monospace" font-size="9.3" fill="#94a3b8">Redis/10k-LRU 429 Limits</text>
+  <text x="250" y="164" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#f1f5f9">Redis Lua &amp; Headers</text>
+  <text x="250" y="180" font-family="ui-monospace, monospace" font-size="9.3" fill="#94a3b8">Auth/Write Strict 503</text>
   <text x="250" y="196" font-family="ui-monospace, monospace" font-size="9.3" fill="#94a3b8">CSP, HSTS, DENY, 413 Cap</text>
 
   <rect x="436" y="146" width="172" height="62" rx="7" fill="#0b101b" stroke="#283548" />
-  <text x="446" y="164" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#f1f5f9">K8s + Vercel Scale</text>
-  <text x="446" y="180" font-family="ui-monospace, monospace" font-size="9.3" fill="#94a3b8">CDN + K8s HPA 3-50 Pods</text>
+  <text x="446" y="164" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#f1f5f9">K8s + Next 15.5</text>
+  <text x="446" y="180" font-family="ui-monospace, monospace" font-size="9.3" fill="#94a3b8">HPA 3-50 · preStop 5s</text>
   <text x="446" y="196" font-family="ui-monospace, monospace" font-size="9.3" fill="#94a3b8">PDB + NetworkPolicy</text>
 
   <!-- 2. TARGET AWS CLOUD ACCOUNT & TELEMETRY -->
@@ -126,17 +126,17 @@
   <!-- ROW 2: PORTAL/CHATBOT (COL 1), SCANNER/TRAPS (COL 2), GITOPS CI/CD (COL 3) -->
   <!-- ====================================================================== -->
 
-  <!-- 3. NEXT.JS 14 PORTAL & CHATBOT -->
+  <!-- 3. NEXT.JS 15 PORTAL, RESILIENCY & OBSERVABILITY -->
   <rect x="36" y="278" width="432" height="172" rx="12" fill="url(#blue-grad)" stroke="#38bdf8" stroke-opacity="0.75" stroke-width="1.3" />
-  <rect x="52" y="290" width="244" height="22" rx="6" fill="#0d223f" stroke="#38bdf8" stroke-opacity="0.7" />
-  <text x="62" y="305" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.2" font-weight="700" fill="#7dd3fc">3. NEXT.JS PORTAL &amp; CHATBOT</text>
-  <text x="452" y="305" text-anchor="end" font-family="ui-monospace, monospace" font-size="9.8" fill="#bae6fd">17 Routes · Live/Demo</text>
+  <rect x="52" y="290" width="248" height="22" rx="6" fill="#0d223f" stroke="#38bdf8" stroke-opacity="0.7" />
+  <text x="62" y="305" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.2" font-weight="700" fill="#7dd3fc">3. NEXT.JS 15 &amp; OBSERVABILITY</text>
+  <text x="452" y="305" text-anchor="end" font-family="ui-monospace, monospace" font-size="9.8" fill="#bae6fd">18 Routes · OTel · Prom</text>
 
-  <text x="52" y="332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.8" font-weight="700" fill="#f8fafc">Multi-Tenant FinOps Portal &amp; Studio</text>
-  <text x="52" y="352" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#cbd5e1">• Per-user email isolation; Secret Key in React RAM only</text>
-  <text x="52" y="370" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#cbd5e1">• Overview, Findings, Redesign, PRs, Audit &amp; Benchmark</text>
-  <text x="52" y="388" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#7dd3fc">• AWS Advisor Chatbot (/api/chat): Intent Registry,</text>
-  <text x="52" y="406" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#7dd3fc">  Bounded 500-entry LRU Cache &amp; explicit Clear chat</text>
+  <text x="52" y="332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.8" font-weight="700" fill="#f8fafc">Resilient Control Plane &amp; Chatbot</text>
+  <text x="52" y="352" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#cbd5e1">• Tenant isolation; AWS Secret Key kept in React RAM only</text>
+  <text x="52" y="370" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#cbd5e1">• Per-upstream CircuitBreakers + Backoff w/ Full Jitter</text>
+  <text x="52" y="388" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#7dd3fc">• OTel traceparent + Bearer-guarded /api/metrics + Grafana</text>
+  <text x="52" y="406" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#7dd3fc">• /api/chat: Strategy Registry, 500-LRU &amp; O(1) Span Ring</text>
   <text x="52" y="428" font-family="ui-monospace, monospace" font-size="9.3" fill="#94a3b8">TF-SEC-001..005 · TF-GRAPH-001 · TF-LOAD-001 · TF-AST-MOVED</text>
 
   <!-- 5. READ-ONLY SCANNER, TRAPS & MULTI-ACCOUNT -->
@@ -145,11 +145,11 @@
   <text x="546" y="305" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.2" font-weight="700" fill="#e2e8f0">5. READ-ONLY SCANNER &amp; TRAPS</text>
   <text x="922" y="305" text-anchor="end" font-family="ui-monospace, monospace" font-size="9.8" fill="#94a3b8">Zero AWS Writes</text>
 
-  <text x="534" y="332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.8" font-weight="700" fill="#f8fafc">Live SDK + K8s CronJob + Partner Audit</text>
-  <text x="534" y="352" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#cbd5e1">• Multi-region Describe* &amp; 50x batched CloudWatch CPU</text>
+  <text x="534" y="332" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.8" font-weight="700" fill="#f8fafc">Batched SDK + CronJob + Partner Audit</text>
+  <text x="534" y="352" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#cbd5e1">• 6-region bounded pool &amp; 50x CloudWatch GetMetricData</text>
   <text x="534" y="370" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#cbd5e1">• Detects Cross-AZ ($0.02/GB) &amp; NAT S3 ($0.045/GB) traps</text>
   <text x="534" y="388" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#cbd5e1">• --audit-accounts STS AssumeRole w/ anonymized IDs</text>
-  <text x="534" y="406" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#cbd5e1">• --benchmark verifies 5/5 failure cases (100% caught)</text>
+  <text x="534" y="406" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#cbd5e1">• Transactional create_findings_batch; --benchmark 5/5</text>
   <text x="534" y="428" font-family="ui-monospace, monospace" font-size="9.3" fill="#94a3b8">/api/aws/scan (Node) &amp; scanner/scanner/main.py (Python)</text>
 
   <!-- 7. GITOPS PR & GITHUB ACTIONS CI/CD -->
@@ -188,12 +188,12 @@
   <text x="546" y="537" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.2" font-weight="700" fill="#7dd3fc">4. ENCRYPTED POSTGRES / AZURE</text>
   <text x="922" y="537" text-anchor="end" font-family="ui-monospace, monospace" font-size="9.8" fill="#7dd3fc">TLS + pg.Pool</text>
 
-  <text x="534" y="564" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.8" font-weight="700" fill="#f8fafc">Pooled Multi-Tenant State &amp; Audit</text>
-  <text x="534" y="584" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#cbd5e1">• Bounded pg.Pool (max:10, 25 LRU) + SSRF metadata block</text>
-  <text x="534" y="602" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#cbd5e1">• role_arn_encrypted (AES-256-GCM) + salted scrypt users</text>
-  <text x="534" y="620" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#cbd5e1">• Logs pr_aborted_p99_regression &amp; proof_sha256 digests</text>
-  <text x="534" y="638" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#cbd5e1">• 100% Parameterized SQL ($1/%s) against SQL injection</text>
-  <text x="534" y="660" font-family="ui-monospace, monospace" font-size="9.3" fill="#7dd3fc">costpilot_dashboard SQL role excludes users.password_hash</text>
+  <text x="534" y="564" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.8" font-weight="700" fill="#f8fafc">Pooled Multi-Tenant State, RLS &amp; Audit</text>
+  <text x="534" y="584" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#cbd5e1">• PostgreSQL RLS (SET LOCAL app.tenant_email) + CTE stats</text>
+  <text x="534" y="602" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#cbd5e1">• Bounded Pools + BEGIN/COMMIT batching + used_reset_tokens</text>
+  <text x="534" y="620" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#cbd5e1">• role_arn_encrypted (AES-256-GCM) + salted scrypt users</text>
+  <text x="534" y="638" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.2" fill="#cbd5e1">• 100% Parameterized SQL + SSRF guard + statement_timeout</text>
+  <text x="534" y="660" font-family="ui-monospace, monospace" font-size="9.3" fill="#7dd3fc">costpilot_dashboard role excludes users &amp; used_reset_tokens</text>
 
   <!-- 8. GO HCL AST, k6 P99 GATE & DETERMINISTIC GUARDRAILS -->
   <rect x="988" y="510" width="416" height="172" rx="12" fill="url(#amber-grad)" stroke="#f59e0b" stroke-opacity="0.7" stroke-width="1.3" />
@@ -214,21 +214,21 @@
   <rect x="36" y="744" width="1368" height="162" rx="12" fill="url(#card-grad)" stroke="#334155" stroke-width="1.3" />
   <rect x="52" y="756" width="424" height="22" rx="6" fill="#1e293b" stroke="#475569" stroke-width="0.9" />
   <text x="64" y="771" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.2" font-weight="700" fill="#e2e8f0">9. DISASTER RECOVERY, TEST SUITE &amp; BENCHMARK</text>
-  <text x="1388" y="771" text-anchor="end" font-family="ui-monospace, monospace" font-size="9.8" fill="#94a3b8">99 Tracked Files (&lt; 100) · Auto-Sync Git Hook</text>
+  <text x="1388" y="771" text-anchor="end" font-family="ui-monospace, monospace" font-size="9.8" fill="#94a3b8">Go · Python · Next 15 · Prometheus · Grafana</text>
 
   <!-- DR Box -->
   <rect x="52" y="790" width="434" height="98" rx="8" fill="#0b101b" stroke="#283548" />
-  <text x="66" y="810" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#6ee7b7">Disaster Recovery (RPO &lt;= 5m · RTO &lt;= 15m)</text>
+  <text x="66" y="810" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#6ee7b7">Disaster Recovery &amp; Governance</text>
   <text x="66" y="830" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5" fill="#cbd5e1">• scripts/dr-backup-restore.sh (--backup / --verify / --restore)</text>
-  <text x="66" y="848" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5" fill="#cbd5e1">• Compressed pg_dump + AES-256-CBC PBKDF2 + SHA-256 verify</text>
+  <text x="66" y="848" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5" fill="#cbd5e1">• Compressed pg_dump + AES-256-CBC + SHA-256 checksums</text>
   <text x="66" y="866" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5" fill="#cbd5e1">• Remote S3 SSE-KMS State + DynamoDB Locks + git revert</text>
 
   <!-- Verification Box -->
   <rect x="502" y="790" width="436" height="98" rx="8" fill="#0b101b" stroke="#283548" />
-  <text x="516" y="810" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#7dd3fc">67 Verified Automated Tests + 5-Trap Benchmark</text>
-  <text x="516" y="830" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5" fill="#cbd5e1">• Go hclwrite AST 3/3 (uncached) + terraform fmt -check</text>
-  <text x="516" y="848" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5" fill="#cbd5e1">• Agent 24/24 (live k6 P99 abort + 90d cron) · Scanner 17/17 + 5/5</text>
-  <text x="516" y="866" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5" fill="#cbd5e1">• Dashboard verify.ts 23/23 · Next.js 14 Build 17/17 routes</text>
+  <text x="516" y="810" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" font-weight="700" fill="#7dd3fc">83 Verified Suite Checks + Sustained Benchmarks</text>
+  <text x="516" y="830" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5" fill="#cbd5e1">• Go AST + Lock/Rollback 4/4 · Agent 27/27 · Scanner 18/18 + 5/5</text>
+  <text x="516" y="848" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5" fill="#cbd5e1">• Dashboard verify.ts 29/29 · Next.js 15.5.31 · 0 Critical CVEs</text>
+  <text x="516" y="866" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="10.5" fill="#cbd5e1">• 100-500 VUs k6 · 2-Replica Redis (20/25) &amp; Reset Race (1/9)</text>
 
   <!-- Guarantees Box -->
   <rect x="954" y="790" width="434" height="98" rx="8" fill="#0b101b" stroke="#283548" />
