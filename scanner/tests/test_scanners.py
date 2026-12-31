@@ -200,6 +200,43 @@ class TestEC2IdleScanner(unittest.TestCase):
 
         self.assertEqual(len(findings), 0)
 
+    @patch("scanner.scanners.ec2_idle.boto3.client")
+    def test_batched_get_metric_data_avoids_n_plus_1(self, mock_client: MagicMock) -> None:
+        """Batched GetMetricData checks multiple instances in one HTTP call without per-instance queries."""
+        config = _make_config()
+        ec2 = MagicMock()
+        cw = MagicMock()
+        mock_client.side_effect = [ec2, cw]
+
+        paginator = MagicMock()
+        ec2.get_paginator.return_value = paginator
+        paginator.paginate.return_value = [
+            {
+                "Reservations": [
+                    {
+                        "Instances": [
+                            {"InstanceId": "i-batch-1", "InstanceType": "t3.micro", "Tags": []},
+                            {"InstanceId": "i-batch-2", "InstanceType": "t3.medium", "Tags": []},
+                        ]
+                    }
+                ]
+            }
+        ]
+        cw.get_metric_data.return_value = {
+            "MetricDataResults": [
+                {"Id": "cpu_avg_0", "Values": [1.0, 2.0]},
+                {"Id": "cpu_max_0", "Values": [3.5]},
+                {"Id": "cpu_avg_1", "Values": [45.0]},
+                {"Id": "cpu_max_1", "Values": [60.0]},
+            ]
+        }
+
+        findings = EC2IdleScanner(config).scan()
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].resource_id, "i-batch-1")
+        cw.get_metric_data.assert_called_once()
+        cw.get_metric_statistics.assert_not_called()
+
 
 # ==========================================================================
 # EBS Unattached Scanner

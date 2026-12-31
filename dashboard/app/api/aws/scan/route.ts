@@ -78,63 +78,90 @@ async function persistScanBestEffort(
     );
     const scanId = scanRes.rows[0]?.id;
 
-    if (scanId && scan.findings.length > 0) {
-      for (const f of scan.findings.slice(0, 25)) {
-        await pool.query(
-          `INSERT INTO findings (scan_id, account_id, resource_id, resource_type, resource_name, region, issue, metrics, tf_address, estimated_monthly_cost, is_protected, status)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, $11, $12)`,
-          [
-            scanId,
-            scan.accountId,
-            f.resource_id,
-            f.resource_type,
-            f.resource_name,
-            f.region,
-            f.issue,
-            JSON.stringify(f.metrics),
-            f.tf_address,
-            f.estimated_monthly_cost,
-            f.is_protected,
-            f.status,
-          ]
+    // Batch multi-row findings, audit_log, and Well-Architected review writes concurrently
+    // instead of sequential N+1 roundtrips to Azure/Neon PostgreSQL.
+    const dbTasks: Array<Promise<unknown>> = [];
+
+    const findingsSlice = scan.findings.slice(0, 25);
+    if (scanId && findingsSlice.length > 0) {
+      const fValues: string[] = [];
+      const fParams: unknown[] = [];
+      findingsSlice.forEach((f, idx) => {
+        const o = idx * 12;
+        fValues.push(
+          `($${o + 1}, $${o + 2}, $${o + 3}, $${o + 4}, $${o + 5}, $${o + 6}, $${o + 7}, $${o + 8}::jsonb, $${o + 9}, $${o + 10}, $${o + 11}, $${o + 12})`
         );
-      }
+        fParams.push(
+          scanId,
+          scan.accountId,
+          f.resource_id,
+          f.resource_type,
+          f.resource_name,
+          f.region,
+          f.issue,
+          JSON.stringify(f.metrics),
+          f.tf_address,
+          f.estimated_monthly_cost,
+          f.is_protected,
+          f.status
+        );
+      });
+      dbTasks.push(
+        pool.query(
+          `INSERT INTO findings (scan_id, account_id, resource_id, resource_type, resource_name, region, issue, metrics, tf_address, estimated_monthly_cost, is_protected, status)
+           VALUES ${fValues.join(", ")}`,
+          fParams
+        )
+      );
     }
 
     const arch = scan.architectureComparison;
-    await pool.query(
-      `INSERT INTO well_architected_reviews (account_id, owner_email, existing_budget_monthly, target_budget_monthly, monthly_savings, annual_savings, budget_reduction_percentage, efficiency_gain, score_before, score_after, architecture_components, target_terraform_hcl)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12)`,
-      [
-        scan.accountId,
-        ownerEmail,
-        arch.existingBudgetMonthly,
-        arch.recommendedBudgetMonthly,
-        arch.monthlySavings,
-        arch.annualSavings,
-        arch.savingsPercentage,
-        arch.efficiencyGain,
-        arch.wellArchitectedScoreBefore,
-        arch.wellArchitectedScoreAfter,
-        JSON.stringify(arch.components),
-        arch.migrationTerraformHcl,
-      ]
+    dbTasks.push(
+      pool.query(
+        `INSERT INTO well_architected_reviews (account_id, owner_email, existing_budget_monthly, target_budget_monthly, monthly_savings, annual_savings, budget_reduction_percentage, efficiency_gain, score_before, score_after, architecture_components, target_terraform_hcl)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12)`,
+        [
+          scan.accountId,
+          ownerEmail,
+          arch.existingBudgetMonthly,
+          arch.recommendedBudgetMonthly,
+          arch.monthlySavings,
+          arch.annualSavings,
+          arch.savingsPercentage,
+          arch.efficiencyGain,
+          arch.wellArchitectedScoreBefore,
+          arch.wellArchitectedScoreAfter,
+          JSON.stringify(arch.components),
+          arch.migrationTerraformHcl,
+        ]
+      )
     );
 
-    for (const log of scan.auditLogs) {
-      await pool.query(
-        `INSERT INTO audit_log (event_type, severity, actor, resource_id, summary, details)
-         VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
-        [
+    if (scan.auditLogs.length > 0) {
+      const aValues: string[] = [];
+      const aParams: unknown[] = [];
+      scan.auditLogs.forEach((log, idx) => {
+        const o = idx * 6;
+        aValues.push(`($${o + 1}, $${o + 2}, $${o + 3}, $${o + 4}, $${o + 5}, $${o + 6}::jsonb)`);
+        aParams.push(
           log.event_type,
           log.severity,
           ownerEmail,
           log.resource_id,
           log.summary,
-          JSON.stringify(log.details || {}),
-        ]
+          JSON.stringify(log.details || {})
+        );
+      });
+      dbTasks.push(
+        pool.query(
+          `INSERT INTO audit_log (event_type, severity, actor, resource_id, summary, details)
+           VALUES ${aValues.join(", ")}`,
+          aParams
+        )
       );
     }
+
+    await Promise.all(dbTasks);
   } catch {
     // Best-effort optional persistence — never fail the live scan response
   }

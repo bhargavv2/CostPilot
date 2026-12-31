@@ -78,6 +78,11 @@ class EC2IdleScanner(BaseScanner):
             )
             return findings
 
+        # Fetch CloudWatch CPU in 50-instance GetMetricData batches (up to 50x fewer HTTP calls)
+        batched_metrics = self._get_cpu_metrics_batch(
+            [inst["InstanceId"] for inst in instances if inst.get("InstanceId")]
+        )
+
         for inst in instances:
             instance_id: str = inst["InstanceId"]
             tags = inst.get("Tags")
@@ -86,7 +91,10 @@ class EC2IdleScanner(BaseScanner):
             protected = self._is_protected(tags)
             instance_type: str = inst.get("InstanceType", "unknown")
 
-            avg_cpu, max_cpu = self._get_cpu_metrics(instance_id)
+            if instance_id in batched_metrics:
+                avg_cpu, max_cpu = batched_metrics[instance_id]
+            else:
+                avg_cpu, max_cpu = self._get_cpu_metrics(instance_id)
             if avg_cpu is None:
                 self.logger.warning(
                     "No CloudWatch data for %s — skipping",
@@ -190,3 +198,80 @@ class EC2IdleScanner(BaseScanner):
         avg = sum(dp["Average"] for dp in datapoints) / len(datapoints)
         mx = max(dp["Maximum"] for dp in datapoints)
         return avg, mx
+
+    def _get_cpu_metrics_batch(
+        self, instance_ids: list[str]
+    ) -> dict[str, tuple[float | None, float | None]]:
+        """Batch-query CloudWatch ``GetMetricData`` up to 50 instances per HTTP request."""
+        if not instance_ids or not hasattr(self._cw, "get_metric_data"):
+            return {}
+
+        end = datetime.now(timezone.utc)
+        start = end - timedelta(days=self.config.lookback_days)
+        results: dict[str, tuple[float | None, float | None]] = {}
+
+        for chunk_start in range(0, len(instance_ids), 50):
+            chunk = instance_ids[chunk_start : chunk_start + 50]
+            queries: list[dict[str, Any]] = []
+            for idx, iid in enumerate(chunk):
+                dim = [{"Name": "InstanceId", "Value": iid}]
+                queries.append(
+                    {
+                        "Id": f"cpu_avg_{idx}",
+                        "MetricStat": {
+                            "Metric": {
+                                "Namespace": "AWS/EC2",
+                                "MetricName": "CPUUtilization",
+                                "Dimensions": dim,
+                            },
+                            "Period": 86400,
+                            "Stat": "Average",
+                        },
+                    }
+                )
+                queries.append(
+                    {
+                        "Id": f"cpu_max_{idx}",
+                        "MetricStat": {
+                            "Metric": {
+                                "Namespace": "AWS/EC2",
+                                "MetricName": "CPUUtilization",
+                                "Dimensions": dim,
+                            },
+                            "Period": 86400,
+                            "Stat": "Maximum",
+                        },
+                    }
+                )
+
+            try:
+                resp = self._cw.get_metric_data(
+                    MetricDataQueries=queries, StartTime=start, EndTime=end
+                )
+            except ClientError:
+                return {}
+
+            if not isinstance(resp, dict) or not isinstance(
+                resp.get("MetricDataResults"), list
+            ):
+                return {}
+
+            avgs: dict[int, float] = {}
+            maxes: dict[int, float] = {}
+            for row in resp["MetricDataResults"]:
+                rid = str(row.get("Id", ""))
+                vals = row.get("Values") or []
+                if not vals:
+                    continue
+                if rid.startswith("cpu_avg_"):
+                    avgs[int(rid.split("_")[-1])] = sum(vals) / len(vals)
+                elif rid.startswith("cpu_max_"):
+                    maxes[int(rid.split("_")[-1])] = max(vals)
+
+            for idx, iid in enumerate(chunk):
+                if idx in avgs:
+                    results[iid] = (avgs[idx], maxes.get(idx))
+                else:
+                    results[iid] = (None, None)
+
+        return results

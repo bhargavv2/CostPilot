@@ -570,6 +570,26 @@ async function generateAiAdvisorSummary(
   };
 }
 
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  async function runWorker() {
+    while (nextIndex < items.length) {
+      const idx = nextIndex++;
+      results[idx] = await worker(items[idx]);
+    }
+  }
+
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, () => runWorker());
+  await Promise.all(workers);
+  return results;
+}
+
 export async function executeLiveAwsScan(input: ScanRequestInput): Promise<LiveScanResult> {
   const primaryRegion = input.region || "us-east-1";
   const { credentials, accountId, callerArn } = await resolveCredentials(input);
@@ -579,10 +599,11 @@ export async function executeLiveAwsScan(input: ScanRequestInput): Promise<LiveS
     fetchCostExplorerBilling(credentials),
   ]);
 
-  // Scan all enabled regions concurrently for fast execution within serverless limits
-  const regionResults = await Promise.all(
-    regions.map(async (r) => ({ region: r, data: await scanSingleRegion(credentials, r) }))
-  );
+  // Bounded concurrency pool (max 6 regions in-flight) prevents socket saturation on multi-region AWS accounts
+  const regionResults = await mapWithConcurrency(regions, 6, async (r) => ({
+    region: r,
+    data: await scanSingleRegion(credentials, r),
+  }));
 
   const regionsScanned = regionResults.filter((r) => r.data.ok).map((r) => r.region);
   if (regionsScanned.length === 0) {

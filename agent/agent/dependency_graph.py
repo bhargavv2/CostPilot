@@ -111,11 +111,19 @@ class InfrastructureDependencyGraph:
         self.cutoff = self.now - timedelta(days=self.window_days)
         self.nodes: dict[str, GraphNode] = {}
         self.edges: list[DependencyEdge] = []
+        self._edges_by_resource: dict[str, list[DependencyEdge]] = {}
         self._ip_to_resource: dict[str, str] = {}
         self._role_to_resource: dict[str, str] = {}
         self._dns_to_resource: dict[str, str] = {}
         self._sg_to_resources: dict[str, list[str]] = {}
         self._flow_days_by_resource: dict[str, set[str]] = {}
+
+    def _record_edge(self, edge: DependencyEdge) -> None:
+        """Append edge and index both endpoints for O(deg(v)) lookups."""
+        self.edges.append(edge)
+        self._edges_by_resource.setdefault(edge.target_id, []).append(edge)
+        if edge.source_id != edge.target_id:
+            self._edges_by_resource.setdefault(edge.source_id, []).append(edge)
 
     def register_resource(
         self,
@@ -148,7 +156,7 @@ class InfrastructureDependencyGraph:
             if clean_sg:
                 self.nodes.setdefault(clean_sg, GraphNode(node_id=clean_sg, node_type="security_group", label=clean_sg))
                 self._sg_to_resources.setdefault(clean_sg, []).append(resource_id)
-                self.edges.append(
+                self._record_edge(
                     DependencyEdge(
                         source_id=clean_sg,
                         target_id=resource_id,
@@ -199,7 +207,7 @@ class InfrastructureDependencyGraph:
                 self._flow_days_by_resource.setdefault(dst_res, set()).add(ts.strftime("%Y-%m-%d"))
 
             sg_note = f" via SG {rec['security_group_id']}" if rec.get("security_group_id") else ""
-            self.edges.append(
+            self._record_edge(
                 DependencyEdge(
                     source_id=src_res,
                     target_id=dst_res,
@@ -215,7 +223,7 @@ class InfrastructureDependencyGraph:
             # Detect day-28..31 monthly batch/payroll jobs or infrequent high-value bursts
             if ts.day >= 28 and (bytes_tx >= 10_000 or dst_port in (5432, 3306, 443, 8443, 22)):
                 for target_id in {r for r in (src_res, dst_res) if r in self.nodes}:
-                    self.edges.append(
+                    self._record_edge(
                         DependencyEdge(
                             source_id="monthly-batch-traffic",
                             target_id=target_id,
@@ -261,7 +269,7 @@ class InfrastructureDependencyGraph:
                     matched_targets.add(self._role_to_resource[rid.split("/")[-1]])
 
             for target_id in matched_targets:
-                self.edges.append(
+                self._record_edge(
                     DependencyEdge(
                         source_id=actor_arn or f"cloudtrail:{event_name}",
                         target_id=target_id,
@@ -301,7 +309,7 @@ class InfrastructureDependencyGraph:
                     targets.add(self._dns_to_resource[ans_clean.lower()])
 
             for tid in targets:
-                self.edges.append(
+                self._record_edge(
                     DependencyEdge(
                         source_id=f"dns:{qname or 'query'}",
                         target_id=tid,
@@ -332,7 +340,7 @@ class InfrastructureDependencyGraph:
 
             for tid in matched_targets:
                 relation = "FAILOVER_REPLICA_LINK" if (failover or health_check) else "ROUTE53_DNS_QUERY"
-                self.edges.append(
+                self._record_edge(
                     DependencyEdge(
                         source_id=f"route53:{rec_name}",
                         target_id=tid,
@@ -352,7 +360,7 @@ class InfrastructureDependencyGraph:
             tgt = str(link.get("standby_id") or "")
             if not tgt:
                 continue
-            self.edges.append(
+            self._record_edge(
                 DependencyEdge(
                     source_id=src,
                     target_id=tgt,
@@ -365,25 +373,26 @@ class InfrastructureDependencyGraph:
         return added
 
     def prove_safe_to_delete(self, resource_id: str) -> DeletionProof:
-        """Compute deterministic proof for whether *resource_id* has zero dependencies."""
+        """Compute deterministic proof for whether *resource_id* has zero dependencies in O(deg(v))."""
+        incident = self._edges_by_resource.get(resource_id, [])
         sg_edges = [
-            e for e in self.edges
-            if e.relation == "FLOW_LOG_ACCEPT" and (e.source_id == resource_id or e.target_id == resource_id)
+            e for e in incident
+            if e.relation == "FLOW_LOG_ACCEPT"
         ]
         iam_edges = [
-            e for e in self.edges
+            e for e in incident
             if e.relation == "CLOUDTRAIL_ASSUME_ROLE" and e.target_id == resource_id
         ]
         dns_edges = [
-            e for e in self.edges
+            e for e in incident
             if e.relation == "ROUTE53_DNS_QUERY" and e.target_id == resource_id
         ]
         cron_edges = [
-            e for e in self.edges
+            e for e in incident
             if e.relation == "MONTHLY_PERIODIC_BURST" and e.target_id == resource_id
         ]
         failover_edges = [
-            e for e in self.edges
+            e for e in incident
             if e.relation == "FAILOVER_REPLICA_LINK" and e.target_id == resource_id
         ]
 
