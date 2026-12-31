@@ -6,6 +6,16 @@
 
 ![CostPilot End-to-End Architecture](.github/architecture.svg)
 
+**End-to-End Control & Data Flow:**
+1. **Ingress, Auth & Edge Gate** -> Google/GitHub OAuth, salted `scrypt` login, single-use `jti` reset tokens, endpoint-specific Redis Lua rate limits (`HTTP 503` fail-closed/tightened on auth/compute), security headers, and K8s HPA/PDB/`preStop` scaling.
+2. **Next.js 15 Control Plane** -> Tenant-isolated FinOps portal (`18` App/API routes), `CircuitBreaker` + full-jitter upstream retries, W3C `traceparent`, protected Prometheus `/api/metrics`, Grafana dashboard, and `/api/chat` AI advisor.
+3. **Read-Only Scanner & Cost Engine** -> 6-region bounded SDK fanout, `50x` batched CloudWatch `GetMetricData`, Cross-AZ (`$0.02/GB`) & NAT S3 (`$0.045/GB`) trap rules, and Well-Architected comparisons.
+4. **PostgreSQL RLS, Redis & DR** -> Transaction-local `SET LOCAL app.tenant_email` Row-Level Security, CTE dashboard aggregation, composite/partial indexes, atomic `SET NX` reset locks, AES-256-GCM Role ARNs, and encrypted backup/restore.
+5. **90d Dependency Graph & Sanitized AI** -> Correlates VPC Flow Logs, CloudTrail, and Route53 (`DeletionProof`) to block standby/monthly-cron deletes pre-LLM, then redacts secrets/account IDs/IPs before Bedrock/Gemini schema validation.
+6. **Go `hclwrite` AST & Guardrails** -> Mutates nested `.tf` modules in place without LLM HCL generation and emits deduplicated `moved {}` blocks so stateful DBs/EC2s are never destroyed.
+7. **Pre-PR Ephemeral Staging & `k6` Gate** -> Provisions ephemeral Terraform staging, replays HTTP load, and aborts PRs + rolls back `.tf` if candidate P99 latency degrades `> +5%` or errors increase.
+8. **GitOps PR & Human Merge CI/CD** -> Opens PR with plan diff and `k6` table, verifies Go/Python/TS suites + `terraform plan`, and runs `terraform apply` against **Target AWS (9)** only after human merge.
+
 ### Architectural Layers & Component Responsibilities
 
 | Layer | Directory / File | Technology | Architectural Responsibility |
