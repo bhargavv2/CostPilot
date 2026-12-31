@@ -39,6 +39,19 @@ check_command() {
     fi
 }
 
+if [ "${1:-}" = "--resilience-test" ]; then
+    info "Measuring Kubernetes pod termination & Ready recovery time..."
+    TARGET_POD=$(kubectl -n costpilot get pods -l app.kubernetes.io/component=web -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+    [ -n "${TARGET_POD}" ] || die "No costpilot-web pod running in namespace costpilot"
+    START_NS=$(python3 -c 'import time; print(time.monotonic())')
+    kubectl -n costpilot delete pod "${TARGET_POD}" --wait=false
+    kubectl -n costpilot rollout status deployment/costpilot-web --timeout=120s
+    END_NS=$(python3 -c 'import time; print(time.monotonic())')
+    RECOVERY_S=$(python3 -c "print(f'{float(${END_NS}) - float(${START_NS}):.2f}')")
+    success "Pod ${TARGET_POD} replaced & Ready in ${RECOVERY_S}s"
+    exit 0
+fi
+
 # ── Preflight checks ────────────────────────────────────────
 info "Running preflight checks…"
 

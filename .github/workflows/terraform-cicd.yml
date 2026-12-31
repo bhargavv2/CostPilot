@@ -7,17 +7,9 @@ name: Terraform CI/CD
 on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
-    paths:
-      - "terraform/**"
-      - "agent/**"
-      - "scanner/**"
   push:
     branches:
       - main
-    paths:
-      - "terraform/**"
-      - "agent/**"
-      - "scanner/**"
 
 concurrency:
   group: terraform-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
@@ -30,8 +22,8 @@ permissions:
 
 jobs:
   guardrail-and-ast-verify:
-    name: Go HCL AST, Dependency Graph & Benchmark Checks
-    if: github.event_name == 'pull_request' && github.event.action != 'closed' || github.event_name == 'push'
+    name: Go HCL AST, Dependency Graph, Security & Benchmark Checks
+    if: github.event_name != 'pull_request' || github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -50,18 +42,33 @@ jobs:
 
       - name: Run Go hclwrite AST & moved{} Tests
         working-directory: agent/hclrefactor
-        run: go test -v ./...
+        run: go test -count=1 -v ./...
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Run Agent & Scanner Tests + Edge-Case Benchmark
+      - name: Run Agent, Scanner & Terraform Idempotency Tests + Benchmark
         run: |
           PYTHONPATH=agent python3 -m unittest discover -s agent/tests -v
           PYTHONPATH=scanner python3 -m unittest discover -s scanner/tests -v
           PYTHONPATH=scanner:agent python3 -m scanner.main --benchmark
+
+      - name: Setup Node.js & Run Dashboard Security + 20-Config Benchmark + Build
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: dashboard/package-lock.json
+      - name: Verify Dashboard TypeScript, Tests & Build
+        working-directory: dashboard
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npx tsc --module commonjs --moduleResolution node --esModuleInterop --target es2022 --skipLibCheck --outDir .next/verify-tests tests/verify.ts
+          node .next/verify-tests/tests/verify.js
+          CI=1 npm run build
 
   plan:
     name: Terraform Plan

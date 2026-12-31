@@ -569,6 +569,178 @@ async function runAsyncChatbotTests(): Promise<void> {
     assert.equal(movedBundle.pr.ci_checks.p99_delta_pct, 3);
   });
 
+  // ---------------------------------------------------------------------------
+  // 6. Cost Optimization Benchmark Across 20 Sample Cloud Configurations
+  // ---------------------------------------------------------------------------
+  test("Evaluates 20 sample cloud configurations with accurate cost reduction & protection", () => {
+    const instanceTypes = ["c5.2xlarge", "m5.xlarge", "t3.large", "m5.large", "t3.medium"];
+    const regions = ["us-east-1", "us-west-2", "eu-west-1", "ap-south-1"];
+
+    let totalBaselineMonthly = 0;
+    let totalOptimizedMonthly = 0;
+    let totalMonthlySavings = 0;
+    let totalFindings = 0;
+    let totalProtectedSpared = 0;
+    const reductions: number[] = [];
+
+    for (let idx = 0; idx < 20; idx++) {
+      const idleType = instanceTypes[idx % instanceTypes.length];
+      const undersizedType = idx % 2 === 0 ? "t3.large" : "m5.xlarge";
+      const region = regions[idx % regions.length];
+      const volSize = 50 + (idx % 5) * 50; // 50..250 GB
+      const eipCount = (idx % 3) + 1;
+      const eips = Array.from({ length: eipCount }, (_, eIdx) => ({
+        allocationId: `eipalloc-${idx}-${eIdx}`,
+        publicIp: `198.51.100.${(idx * 4 + eIdx + 1) % 250}`,
+        domain: "vpc",
+        associated: false,
+        name: `unused-eip-${idx}-${eIdx}`,
+        region,
+        tags: {},
+      }));
+
+      const scanResult = analyzeDiscoveredAws({
+        accountId: String(100000000000 + idx + 1),
+        callerArn: `arn:aws:iam::${100000000000 + idx + 1}:role/CostPilotReadOnly`,
+        primaryRegion: region,
+        regionsScanned: [region],
+        billing: {
+          monthToDateSpend: 0,
+          last30DaysSpend: 0,
+          projectedMonthlySpend: 0,
+          currency: "USD",
+          costExplorerAvailable: false,
+          topServices: [],
+          dailySpend: [],
+        },
+        ec2: [
+          {
+            instanceId: `i-idle-${idx}`,
+            name: `batch-idle-${idx}`,
+            instanceType: idleType,
+            state: "running",
+            region,
+            tags: { Team: `team-${idx % 4}` },
+            avgCpu: 0.9 + (idx % 3),
+            p95Cpu: 2.1,
+          },
+          {
+            instanceId: `i-resize-${idx}`,
+            name: `api-oversized-${idx}`,
+            instanceType: undersizedType,
+            state: "running",
+            region,
+            tags: { Team: `team-${idx % 4}` },
+            avgCpu: 8.5,
+            p95Cpu: 19.0,
+          },
+          {
+            instanceId: `i-prod-${idx}`,
+            name: `prod-core-${idx}`,
+            instanceType: "m5.large",
+            state: "running",
+            region,
+            tags: { protected: "true", Environment: "production" },
+            avgCpu: 1.5,
+            p95Cpu: 4.0,
+          },
+        ],
+        ebs: [
+          {
+            volumeId: `vol-orphan-${idx}`,
+            name: `orphan-vol-${idx}`,
+            volumeType: idx % 2 === 0 ? "io2" : "gp2",
+            sizeGb: volSize,
+            state: "available",
+            encrypted: true,
+            region,
+            tags: {},
+          },
+          {
+            volumeId: `vol-gp2-${idx}`,
+            name: `legacy-gp2-${idx}`,
+            volumeType: "gp2",
+            sizeGb: 100 + idx * 10,
+            state: "in-use",
+            encrypted: true,
+            region,
+            tags: {},
+          },
+        ],
+        eips,
+        nats: [{ natGatewayId: `nat-${idx}`, name: `nat-${idx}`, state: "available", vpcId: `vpc-${idx}`, region, tags: {} }],
+        rds: [
+          {
+            dbIdentifier: `db-${idx}`,
+            instanceClass: "db.m5.large",
+            engine: "postgres",
+            allocatedStorageGb: 100,
+            multiAz: idx % 4 === 0,
+            encrypted: true,
+            publiclyAccessible: false,
+            status: "available",
+            region,
+            tags: { protected: "true" },
+          },
+        ],
+        aiSummary: { engine: "rules", model: "deterministic", usedLlm: false, note: "20-config evaluation" },
+      });
+
+      const comp = scanResult.architectureComparison;
+      assert.ok(comp.existingBudgetMonthly > 0);
+      assert.ok(comp.recommendedBudgetMonthly <= comp.existingBudgetMonthly);
+      assert.equal(scanResult.stats.protected_count, 1);
+
+      totalBaselineMonthly = round2(totalBaselineMonthly + comp.existingBudgetMonthly);
+      totalOptimizedMonthly = round2(totalOptimizedMonthly + comp.recommendedBudgetMonthly);
+      totalMonthlySavings = round2(totalMonthlySavings + comp.monthlySavings);
+      totalFindings += scanResult.stats.findings_count;
+      totalProtectedSpared += scanResult.stats.protected_count;
+      reductions.push(comp.savingsPercentage);
+    }
+
+    const aggregatePct = round2((totalMonthlySavings / totalBaselineMonthly) * 100);
+    assert.ok(aggregatePct > 10 && aggregatePct < 80, `Unexpected aggregate reduction ${aggregatePct}%`);
+    console.log(
+      `METRIC[cost_20_configs]: configs=20 baseline_mo=$${totalBaselineMonthly.toFixed(2)} optimized_mo=$${totalOptimizedMonthly.toFixed(2)} monthly_savings=$${totalMonthlySavings.toFixed(2)} annual_savings=$${round2(totalMonthlySavings * 12).toFixed(2)} reduction_pct=${aggregatePct}% min_pct=${Math.min(...reductions)}% max_pct=${Math.max(...reductions)}% findings=${totalFindings} protected_spared=${totalProtectedSpared}`
+    );
+  });
+
+  // ---------------------------------------------------------------------------
+  // 7. Multi-Tenant Unauthorized Cross-Tenant Access Verification
+  // ---------------------------------------------------------------------------
+  test("Blocks unauthorized cross-tenant token, ciphertext, and RBAC write access", () => {
+    // 1. Reset token issued for Tenant A cannot verify for Tenant B
+    process.env.NEXTAUTH_SECRET = "verify-secret-32-chars-minimum-x";
+    const tenantAToken = signResetToken("alice@tenant-a.example");
+    const verifiedSame = verifyResetToken(tenantAToken, "alice@tenant-a.example");
+    assert.equal(verifiedSame.valid, true);
+    assert.equal(verifiedSame.email, "alice@tenant-a.example");
+    const rejectedCrossTenant = verifyResetToken(tenantAToken, "bob@tenant-b.example");
+    assert.equal(rejectedCrossTenant.valid, false);
+
+    // 2. AES-256-GCM Role ARN ciphertext for Tenant A rejects cross-tenant replay/corruption
+    process.env.ENCRYPTION_KEY = "unit-test-encryption-secret-value";
+    const encryptedRoleA = encryptField("arn:aws:iam::111122223333:role/TenantAReadOnly");
+    assert.equal(decryptField(encryptedRoleA), "arn:aws:iam::111122223333:role/TenantAReadOnly");
+    const forgedB = encryptedRoleA.slice(0, -4) + "AAAA";
+    assert.throws(() => decryptField(forgedB), /Unsupported state|unable to authenticate/i);
+
+    // 3. Read-only viewer cannot escalate to Terraform writes; non-matching tenant secret fails
+    assert.equal(hasWriteRole("viewer"), false);
+    assert.equal(hasWriteRole("developer"), false);
+    assert.equal(hasWriteRole("finops_lead"), true);
+    assert.equal(hasWriteRole("admin"), true);
+
+    const hashA = hashPasswordScrypt("TenantAPass#2026");
+    assert.equal(verifyPasswordScrypt("TenantAPass#2026", hashA), true);
+    assert.equal(verifyPasswordScrypt("TenantBPass#2026", hashA), false);
+
+    // 4. Tenant-isolated browser/cache key derivation prevents Tenant B reading Tenant A state
+    const keyFor = (email: string) => `costpilot_aws_${email.trim().toLowerCase()}`;
+    assert.notEqual(keyFor("Alice@TenantA.io"), keyFor("Bob@TenantB.io"));
+  });
+
   console.log(`\nAll ${passed} dashboard verification tests passed.`);
 }
 

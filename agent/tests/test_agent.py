@@ -675,5 +675,46 @@ class TestPrePrLoadTestingHarness(unittest.TestCase):
             cand_srv.server_close()
 
 
+class TestTerraformReliabilityIdempotency(unittest.TestCase):
+    """Verify repeated Terraform deployments produce zero unintended state/plan drift."""
+
+    def test_repeated_terraform_deployments_have_zero_drift(self) -> None:
+        import shutil
+        import subprocess
+
+        tf_bin = shutil.which("terraform")
+        if not tf_bin:
+            self.skipTest("terraform binary required for idempotency check")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            main_tf = (
+                'terraform {\n'
+                '  required_version = ">= 1.5"\n'
+                '}\n'
+                'resource "terraform_data" "costpilot_baseline" {\n'
+                '  input = {\n'
+                '    tf_address    = "aws_instance.app_worker"\n'
+                '    instance_type = "t3.medium"\n'
+                '    protected     = "true"\n'
+                '  }\n'
+                '}\n'
+            )
+            (Path(tmpdir) / "main.tf").write_text(main_tf)
+
+            subprocess.run([tf_bin, "init", "-input=false", "-no-color"], cwd=tmpdir, check=True, capture_output=True)
+
+            # Deployment #1
+            subprocess.run([tf_bin, "apply", "-auto-approve", "-input=false", "-no-color"], cwd=tmpdir, check=True, capture_output=True)
+            plan1 = subprocess.run([tf_bin, "plan", "-detailed-exitcode", "-no-color"], cwd=tmpdir, capture_output=True, text=True)
+            # Exit code 0 explicitly means No Changes (exit code 2 would mean drift/diff!)
+            self.assertEqual(plan1.returncode, 0, f"Unexpected plan diff after apply #1: {plan1.stdout}")
+
+            # Deployment #2 (repeated apply)
+            subprocess.run([tf_bin, "apply", "-auto-approve", "-input=false", "-no-color"], cwd=tmpdir, check=True, capture_output=True)
+            plan2 = subprocess.run([tf_bin, "plan", "-detailed-exitcode", "-no-color"], cwd=tmpdir, capture_output=True, text=True)
+            self.assertEqual(plan2.returncode, 0, f"Unexpected plan diff after apply #2: {plan2.stdout}")
+            self.assertIn("No changes", plan2.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
