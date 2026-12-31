@@ -1,306 +1,448 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1060" width="1600" height="1060" role="img" aria-label="CostPilot Production Architecture Diagram">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1080" width="1600" height="1080" role="img" aria-label="CostPilot Production Architecture Diagram">
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#070b14" />
-      <stop offset="50%" stop-color="#0b1120" />
-      <stop offset="100%" stop-color="#080e1a" />
-    </linearGradient>
-    <linearGradient id="panel-slate" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#131b2e" />
-      <stop offset="100%" stop-color="#0e1525" />
-    </linearGradient>
-    <linearGradient id="panel-blue" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#0f223d" />
-      <stop offset="100%" stop-color="#0b182c" />
-    </linearGradient>
-    <linearGradient id="panel-violet" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#1c1535" />
-      <stop offset="100%" stop-color="#130f26" />
-    </linearGradient>
-    <linearGradient id="panel-amber" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#271c0e" />
-      <stop offset="100%" stop-color="#1a1209" />
-    </linearGradient>
-    <linearGradient id="panel-green" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#0d261d" />
-      <stop offset="100%" stop-color="#091b14" />
+    <!-- Deep Canvas Background & Ambient Radials -->
+    <linearGradient id="canvas-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#050811" />
+      <stop offset="50%" stop-color="#090f1d" />
+      <stop offset="100%" stop-color="#060b16" />
     </linearGradient>
 
-    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="0.9" fill="#1e293b" opacity="0.55" />
+    <radialGradient id="glow-blue" cx="25%" cy="35%" r="42%">
+      <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="glow-violet" cx="75%" cy="62%" r="38%">
+      <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="glow-emerald" cx="82%" cy="84%" r="36%">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.13" />
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="glow-amber" cx="78%" cy="18%" r="34%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.12" />
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Surface Gradients -->
+    <linearGradient id="card-neutral" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#121a2d" stop-opacity="0.96" />
+      <stop offset="100%" stop-color="#0b1120" stop-opacity="0.98" />
+    </linearGradient>
+    <linearGradient id="card-sky" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f2342" stop-opacity="0.96" />
+      <stop offset="100%" stop-color="#091528" stop-opacity="0.98" />
+    </linearGradient>
+    <linearGradient id="card-violet" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1d1538" stop-opacity="0.96" />
+      <stop offset="100%" stop-color="#110c24" stop-opacity="0.98" />
+    </linearGradient>
+    <linearGradient id="card-amber" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#281c0c" stop-opacity="0.96" />
+      <stop offset="100%" stop-color="#160f06" stop-opacity="0.98" />
+    </linearGradient>
+    <linearGradient id="card-emerald" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0c281e" stop-opacity="0.96" />
+      <stop offset="100%" stop-color="#071913" stop-opacity="0.98" />
+    </linearGradient>
+
+    <!-- Border Gradients -->
+    <linearGradient id="b-slate" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#475569" stop-opacity="0.7" />
+      <stop offset="100%" stop-color="#1e293b" stop-opacity="0.6" />
+    </linearGradient>
+    <linearGradient id="b-sky" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#0369a1" stop-opacity="0.4" />
+    </linearGradient>
+    <linearGradient id="b-violet" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a78bfa" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#5b21b6" stop-opacity="0.4" />
+    </linearGradient>
+    <linearGradient id="b-amber" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#92400e" stop-opacity="0.4" />
+    </linearGradient>
+    <linearGradient id="b-emerald" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#065f46" stop-opacity="0.45" />
+    </linearGradient>
+
+    <!-- Subtle Dot Grid -->
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="0.8" fill="#1e293b" opacity="0.6" />
     </pattern>
 
-    <marker id="m-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+    <!-- Soft Elevation Shadow -->
+    <filter id="shadow" x="-4%" y="-6%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#020617" flood-opacity="0.55" />
+    </filter>
+
+    <!-- Connector Arrows -->
+    <marker id="arr-sky" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#38bdf8" />
     </marker>
-    <marker id="m-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#94a3b8" />
     </marker>
-    <marker id="m-violet" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+    <marker id="arr-violet" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#a78bfa" />
     </marker>
-    <marker id="m-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#fbbf24" />
     </marker>
-    <marker id="m-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <marker id="arr-emerald" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#34d399" />
     </marker>
   </defs>
 
-  <!-- Canvas -->
-  <rect x="0" y="0" width="1600" height="1060" rx="18" fill="url(#bg)" stroke="#1e293b" stroke-width="2" />
-  <rect x="2" y="2" width="1596" height="1056" rx="17" fill="url(#dots)" />
+  <!-- Background & Ambient Glow Layers -->
+  <rect x="0" y="0" width="1600" height="1080" rx="20" fill="url(#canvas-bg)" stroke="#1e293b" stroke-width="1.5" />
+  <rect x="0" y="0" width="1600" height="1080" rx="20" fill="url(#glow-blue)" />
+  <rect x="0" y="0" width="1600" height="1080" rx="20" fill="url(#glow-amber)" />
+  <rect x="0" y="0" width="1600" height="1080" rx="20" fill="url(#glow-violet)" />
+  <rect x="0" y="0" width="1600" height="1080" rx="20" fill="url(#glow-emerald)" />
+  <rect x="2" y="2" width="1596" height="1076" rx="19" fill="url(#grid)" />
 
   <!-- ====================================================================== -->
-  <!-- HEADER                                                                 -->
+  <!-- TOP EDITORIAL HEADER                                                   -->
   <!-- ====================================================================== -->
-  <text x="48" y="48" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="23" font-weight="800" fill="#f8fafc" letter-spacing="-0.4">CostPilot — Autonomous AWS FinOps, Deterministic AST &amp; GitOps Architecture</text>
-  <text x="48" y="74" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#94a3b8">Invariant: AI evaluates sanitized telemetry; Go hclwrite AST, 90-day Flow/Trail/Route53 Graph &amp; k6 P99 (&lt;= +5%) verify before PRs.</text>
+  <!-- Brand Mark Emblem -->
+  <rect x="48" y="26" width="46" height="46" rx="12" fill="url(#card-sky)" stroke="url(#b-sky)" stroke-width="1.4" />
+  <path d="M 71 36 L 82 42 L 82 54 L 71 62 L 60 54 L 60 42 Z" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linejoin="round" />
+  <circle cx="71" cy="49" r="3.5" fill="#34d399" />
 
-  <!-- Top Badges -->
-  <rect x="1032" y="28" width="122" height="30" rx="15" fill="#0f223d" stroke="#38bdf8" stroke-opacity="0.7" />
-  <text x="1093" y="47" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#7dd3fc">Next 15.5</text>
+  <text x="108" y="47" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif" font-size="24" font-weight="800" fill="#f8fafc" letter-spacing="-0.5">CostPilot System Architecture</text>
+  <text x="108" y="70" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif" font-size="12.8" fill="#94a3b8">Deterministic Cloud FinOps · <tspan fill="#cbd5e1" font-weight="600">Go hclwrite AST</tspan>, <tspan fill="#ddd6fe" font-weight="600">90-Day Dependency Graph</tspan> &amp; <tspan fill="#6ee7b7" font-weight="600">k6 P99 GitOps Gate</tspan></text>
 
-  <rect x="1164" y="28" width="130" height="30" rx="15" fill="#1c1535" stroke="#a78bfa" stroke-opacity="0.7" />
-  <text x="1229" y="47" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#ddd6fe">Postgres RLS</text>
+  <!-- Right Stack Pills -->
+  <rect x="1028" y="33" width="118" height="30" rx="15" fill="#0c1c36" stroke="#38bdf8" stroke-opacity="0.55" />
+  <circle cx="1046" cy="48" r="3.5" fill="#38bdf8" />
+  <text x="1095" y="52" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.8" font-weight="700" fill="#bae6fd">Next 15.5</text>
 
-  <rect x="1304" y="28" width="124" height="30" rx="15" fill="#271c0e" stroke="#f59e0b" stroke-opacity="0.7" />
-  <text x="1366" y="47" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#fcd34d">Go hclwrite</text>
+  <rect x="1156" y="33" width="128" height="30" rx="15" fill="#181230" stroke="#a78bfa" stroke-opacity="0.55" />
+  <circle cx="1174" cy="48" r="3.5" fill="#a78bfa" />
+  <text x="1228" y="52" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.8" font-weight="700" fill="#ddd6fe">Postgres RLS</text>
 
-  <rect x="1438" y="28" width="114" height="30" rx="15" fill="#0d261d" stroke="#34d399" stroke-opacity="0.7" />
-  <text x="1495" y="47" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#6ee7b7">k6 + GitOps</text>
+  <rect x="1294" y="33" width="124" height="30" rx="15" fill="#24190c" stroke="#fbbf24" stroke-opacity="0.55" />
+  <circle cx="1312" cy="48" r="3.5" fill="#fbbf24" />
+  <text x="1364" y="52" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.8" font-weight="700" fill="#fde68a">Go hclwrite</text>
 
-  <line x1="48" y1="94" x2="1552" y2="94" stroke="#1e293b" stroke-width="1.5" />
+  <rect x="1428" y="33" width="124" height="30" rx="15" fill="#0b241b" stroke="#34d399" stroke-opacity="0.6" />
+  <circle cx="1446" cy="48" r="3.5" fill="#34d399" />
+  <text x="1498" y="52" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.8" font-weight="700" fill="#6ee7b7">k6 + GitOps</text>
 
-  <!-- ====================================================================== -->
-  <!-- ROW 1: EDGE/AUTH (LEFT) & TARGET AWS CLOUD (RIGHT)                     -->
-  <!-- ====================================================================== -->
-
-  <!-- 1. CLIENTS, AUTH & EDGE SECURITY -->
-  <rect x="48" y="112" width="716" height="148" rx="14" fill="url(#panel-slate)" stroke="#334155" stroke-width="1.4" />
-  <rect x="68" y="126" width="290" height="24" rx="6" fill="#1e293b" stroke="#475569" />
-  <text x="80" y="142" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#e2e8f0">1. INGRESS, AUTH &amp; EDGE SECURITY</text>
-  <text x="744" y="142" text-anchor="end" font-family="ui-monospace, monospace" font-size="10.5" fill="#7dd3fc">NextAuth JWE · Middleware</text>
-
-  <rect x="68" y="162" width="214" height="82" rx="9" fill="#090f1d" stroke="#283548" />
-  <text x="80" y="184" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="700" fill="#f8fafc">Identity &amp; RBAC</text>
-  <text x="80" y="204" font-family="ui-monospace, monospace" font-size="10.5" fill="#94a3b8">Google/GitHub + scrypt</text>
-  <text x="80" y="224" font-family="ui-monospace, monospace" font-size="10.5" fill="#94a3b8">Single-Use jti Reset</text>
-
-  <rect x="298" y="162" width="222" height="82" rx="9" fill="#090f1d" stroke="#283548" />
-  <text x="310" y="184" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="700" fill="#f8fafc">Edge Rate Limit &amp; CSP</text>
-  <text x="310" y="204" font-family="ui-monospace, monospace" font-size="10.5" fill="#94a3b8">Redis Lua · Strict 503</text>
-  <text x="310" y="224" font-family="ui-monospace, monospace" font-size="10.5" fill="#94a3b8">CSP, HSTS, XFO, 413 Cap</text>
-
-  <rect x="536" y="162" width="208" height="82" rx="9" fill="#090f1d" stroke="#283548" />
-  <text x="548" y="184" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="700" fill="#f8fafc">Horizontal Scaling</text>
-  <text x="548" y="204" font-family="ui-monospace, monospace" font-size="10.5" fill="#94a3b8">K8s HPA 3-50 · preStop 5s</text>
-  <text x="548" y="224" font-family="ui-monospace, monospace" font-size="10.5" fill="#94a3b8">PDB (min 2) + NetPolicy</text>
-
-  <!-- 6. TARGET AWS ACCOUNTS -->
-  <rect x="836" y="112" width="716" height="148" rx="14" fill="url(#panel-slate)" stroke="#d97706" stroke-opacity="0.65" stroke-width="1.4" />
-  <rect x="856" y="126" width="318" height="24" rx="6" fill="#2b1c0b" stroke="#d97706" stroke-opacity="0.7" />
-  <text x="868" y="142" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#fbbf24">9. TARGET AWS &amp; PARTNER ACCOUNTS</text>
-  <text x="1532" y="142" text-anchor="end" font-family="ui-monospace, monospace" font-size="10.5" fill="#fcd34d">tf_address Tag Contract · STS ExternalId</text>
-
-  <rect x="856" y="162" width="214" height="82" rx="9" fill="#090f1d" stroke="#334155" />
-  <text x="868" y="184" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="700" fill="#f8fafc">Cloud Inventory</text>
-  <text x="868" y="204" font-family="ui-monospace, monospace" font-size="10.5" fill="#94a3b8">EC2 · EBS · EIP · NAT</text>
-  <text x="868" y="224" font-family="ui-monospace, monospace" font-size="10.5" fill="#94a3b8">RDS Multi-AZ · CE 30d</text>
-
-  <rect x="1086" y="162" width="222" height="82" rx="9" fill="#141029" stroke="#a78bfa" stroke-opacity="0.55" />
-  <text x="1098" y="184" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="700" fill="#ddd6fe">90-Day Telemetry</text>
-  <text x="1098" y="204" font-family="ui-monospace, monospace" font-size="10.5" fill="#c4b5fd">VPC Flow Logs (AZ/NAT)</text>
-  <text x="1098" y="224" font-family="ui-monospace, monospace" font-size="10.5" fill="#c4b5fd">CloudTrail + Route53 DNS</text>
-
-  <rect x="1324" y="162" width="208" height="82" rx="9" fill="#1f0f14" stroke="#ef4444" stroke-opacity="0.7" />
-  <text x="1336" y="184" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12.5" font-weight="700" fill="#fca5a5">Protected Workloads</text>
-  <text x="1336" y="204" font-family="ui-monospace, monospace" font-size="10.5" fill="#f87171">protected = "true"</text>
-  <text x="1336" y="224" font-family="ui-monospace, monospace" font-size="10.5" fill="#f87171">prevent_destroy = true</text>
+  <line x1="48" y1="92" x2="1552" y2="92" stroke="#1e293b" stroke-width="1.2" />
 
   <!-- ====================================================================== -->
-  <!-- ROW 2: CONTROL PLANE (LEFT) & SCANNER + COST ENGINE (RIGHT)            -->
+  <!-- ROW 1: INGRESS & SECURITY (LEFT)  |  TARGET AWS CLOUD (RIGHT)          -->
   <!-- ====================================================================== -->
 
-  <!-- 2. NEXT.JS 15 CONTROL PLANE & OBSERVABILITY -->
-  <rect x="48" y="316" width="716" height="190" rx="14" fill="url(#panel-blue)" stroke="#38bdf8" stroke-opacity="0.75" stroke-width="1.5" />
-  <rect x="68" y="330" width="328" height="24" rx="6" fill="#0b1f3b" stroke="#38bdf8" stroke-opacity="0.7" />
-  <text x="80" y="346" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#7dd3fc">2. NEXT.JS 15 CONTROL PLANE</text>
-  <text x="744" y="346" text-anchor="end" font-family="ui-monospace, monospace" font-size="10.5" fill="#bae6fd">18 App &amp; API Routes · React 18</text>
+  <!-- BLOCK 1: INGRESS, AUTH & EDGE SECURITY -->
+  <g filter="url(#shadow)">
+    <rect x="48" y="110" width="716" height="156" rx="16" fill="url(#card-neutral)" stroke="url(#b-slate)" stroke-width="1.3" />
+    <line x1="72" y1="111" x2="740" y2="111" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1" />
+  </g>
+  <!-- Badge + Shield Icon -->
+  <rect x="68" y="124" width="24" height="24" rx="7" fill="#17253f" stroke="#38bdf8" stroke-opacity="0.6" />
+  <path d="M 80 129 L 86 132 V 137 C 86 140 83 142.5 80 143.5 C 77 142.5 74 140 74 137 V 132 Z" fill="none" stroke="#38bdf8" stroke-width="1.4" />
+  <text x="102" y="141" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.2" font-weight="700" fill="#f1f5f9">01 · INGRESS, AUTH &amp; EDGE SECURITY</text>
+  <text x="742" y="141" text-anchor="end" font-family="ui-monospace, monospace" font-size="10.2" fill="#7dd3fc">NextAuth JWE · Edge Middleware</text>
 
-  <rect x="68" y="366" width="330" height="122" rx="10" fill="#081122" stroke="#1e3a5f" />
-  <text x="82" y="390" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Multi-Tenant Portal &amp; AI Chatbot</text>
-  <text x="82" y="412" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• Tenant isolation; AWS keys in React RAM only</text>
-  <text x="82" y="432" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• Redesign Studio, Findings, PR Diffs, Benchmark</text>
-  <text x="82" y="452" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#7dd3fc">• /api/chat: Strategy Router + 500-LRU + Fast Redact</text>
-  <text x="82" y="472" font-family="ui-monospace, monospace" font-size="10" fill="#94a3b8">/api/aws/scan · /api/terraform/propose · /api/auth</text>
+  <!-- Inner 3 Cards -->
+  <rect x="68" y="160" width="214" height="88" rx="10" fill="#070c17" stroke="#1e293b" />
+  <text x="82" y="182" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="700" fill="#f8fafc">Identity &amp; RBAC</text>
+  <text x="82" y="202" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11" fill="#94a3b8">Google/GitHub + scrypt Auth</text>
+  <rect x="82" y="214" width="142" height="22" rx="5" fill="#111c33" stroke="#1e3a5f" />
+  <text x="153" y="229" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.6" fill="#7dd3fc">Single-Use jti Reset</text>
 
-  <rect x="414" y="366" width="330" height="122" rx="10" fill="#081122" stroke="#1e3a5f" />
-  <text x="428" y="390" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Resilience &amp; OTel / Prometheus</text>
-  <text x="428" y="412" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• 6 CircuitBreakers + Full-Jitter Backoff + Timeouts</text>
-  <text x="428" y="432" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• W3C traceparent + O(1) Circular Span Ring Buffer</text>
-  <text x="428" y="452" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#7dd3fc">• Protected Prometheus /api/metrics + Grafana JSON</text>
-  <text x="428" y="472" font-family="ui-monospace, monospace" font-size="9.6" fill="#94a3b8">resilience.ts · telemetry.ts · /api/health</text>
+  <rect x="298" y="160" width="222" height="88" rx="10" fill="#070c17" stroke="#1e293b" />
+  <text x="312" y="182" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="700" fill="#f8fafc">Redis Rate Limit &amp; CSP</text>
+  <text x="312" y="202" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11" fill="#94a3b8">CSP, HSTS, X-Frame &amp; 413 Cap</text>
+  <rect x="312" y="214" width="164" height="22" rx="5" fill="#111c33" stroke="#1e3a5f" />
+  <text x="394" y="229" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.6" fill="#7dd3fc">Redis Lua · Strict 503</text>
 
-  <!-- 3. READ-ONLY SCANNER & COST ENGINE -->
-  <rect x="836" y="316" width="716" height="190" rx="14" fill="url(#panel-slate)" stroke="#475569" stroke-width="1.4" />
-  <rect x="856" y="330" width="322" height="24" rx="6" fill="#1e293b" stroke="#64748b" stroke-opacity="0.7" />
-  <text x="868" y="346" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#e2e8f0">3. READ-ONLY SCANNER &amp; TRAPS</text>
-  <text x="1532" y="346" text-anchor="end" font-family="ui-monospace, monospace" font-size="10.5" fill="#94a3b8">Node SDK + Python CronJob</text>
+  <rect x="536" y="160" width="208" height="88" rx="10" fill="#070c17" stroke="#1e293b" />
+  <text x="550" y="182" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="700" fill="#f8fafc">Auto-Scale &amp; Probes</text>
+  <text x="550" y="202" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11" fill="#94a3b8">K8s HPA 3-50 · Zero-Trust Net</text>
+  <rect x="550" y="214" width="152" height="22" rx="5" fill="#111c33" stroke="#1e3a5f" />
+  <text x="626" y="229" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.6" fill="#7dd3fc">PDB min 2 · preStop 5s</text>
 
-  <rect x="856" y="366" width="330" height="122" rx="10" fill="#090f1d" stroke="#283548" />
-  <text x="870" y="390" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Batched Multi-Region Telemetry</text>
-  <text x="870" y="412" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• Bounded 6-region fanout pool (no socket exhaustion)</text>
-  <text x="870" y="432" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• 50-instance CloudWatch GetMetricData batching</text>
-  <text x="870" y="452" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• Multi-account --audit-accounts w/ SHA-256 IDs</text>
-  <text x="870" y="472" font-family="ui-monospace, monospace" font-size="9.8" fill="#94a3b8">aws-scanner.ts · ec2_idle.py · scanner/db.py</text>
+  <!-- BLOCK 9: TARGET AWS CLOUD ACCOUNTS -->
+  <g filter="url(#shadow)">
+    <rect x="836" y="110" width="716" height="156" rx="16" fill="url(#card-amber)" stroke="url(#b-amber)" stroke-width="1.3" />
+    <line x1="860" y1="111" x2="1528" y2="111" stroke="#fde68a" stroke-opacity="0.16" stroke-width="1" />
+  </g>
+  <rect x="856" y="124" width="24" height="24" rx="7" fill="#36240c" stroke="#fbbf24" stroke-opacity="0.7" />
+  <path d="M 863 139 C 861.5 139 860.5 137.8 861 136.3 C 861.3 135.2 862.4 134.5 863.6 134.6 C 864.4 132.5 866.7 131.5 868.7 132.3 C 869.8 132.7 870.5 133.5 870.9 134.5 C 872.4 134.5 873.5 135.7 873.5 137.2 C 873.5 138.3 872.5 139 871.3 139 Z" fill="none" stroke="#fbbf24" stroke-width="1.4" />
+  <text x="890" y="141" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.2" font-weight="700" fill="#fef3c7">09 · TARGET AWS &amp; PARTNER ACCOUNTS</text>
+  <text x="1532" y="141" text-anchor="end" font-family="ui-monospace, monospace" font-size="10.2" fill="#fcd34d">tf_address Contract · STS ExternalId</text>
 
-  <rect x="1202" y="366" width="330" height="122" rx="10" fill="#090f1d" stroke="#283548" />
-  <text x="1216" y="390" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">FinOps Pricing &amp; Trap Detection</text>
-  <text x="1216" y="412" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• 730h On-Demand, gp2/gp3, EIP, NAT &amp; RDS heuristics</text>
-  <text x="1216" y="432" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• Catches Cross-AZ ($0.02/GB) &amp; NAT S3 ($0.045/GB)</text>
-  <text x="1216" y="452" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• Well-Architected &amp; Trusted Advisor comparisons</text>
-  <text x="1216" y="472" font-family="ui-monospace, monospace" font-size="9.6" fill="#94a3b8">aws-analyzer.ts · aws-pricing.ts · --benchmark</text>
+  <rect x="856" y="160" width="214" height="88" rx="10" fill="#090d16" stroke="#452d12" />
+  <text x="870" y="182" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="700" fill="#f8fafc">Cloud Inventory</text>
+  <text x="870" y="202" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11" fill="#cbd5e1">EC2 · EBS · EIP · NAT · RDS</text>
+  <rect x="870" y="214" width="142" height="22" rx="5" fill="#24190c" stroke="#78350f" />
+  <text x="941" y="229" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.6" fill="#fcd34d">CE 30d + CW 14d</text>
+
+  <rect x="1086" y="160" width="222" height="88" rx="10" fill="#100b21" stroke="#4c1d95" />
+  <text x="1100" y="182" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="700" fill="#ddd6fe">90-Day Telemetry</text>
+  <text x="1100" y="202" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11" fill="#c4b5fd">VPC Flow Logs (AZ / NAT)</text>
+  <rect x="1100" y="214" width="164" height="22" rx="5" fill="#1e163b" stroke="#5b21b6" />
+  <text x="1182" y="229" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.6" fill="#ddd6fe">CloudTrail + Route53</text>
+
+  <rect x="1324" y="160" width="208" height="88" rx="10" fill="#1c0b10" stroke="#7f1d1d" />
+  <text x="1338" y="182" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="13" font-weight="700" fill="#fecaca">Immutable Locks</text>
+  <text x="1338" y="202" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11" fill="#fca5a5">Zero Runtime Writes</text>
+  <rect x="1338" y="214" width="156" height="22" rx="5" fill="#2d1016" stroke="#991b1b" />
+  <text x="1416" y="229" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.6" fill="#fca5a5">prevent_destroy=true</text>
 
   <!-- ====================================================================== -->
-  <!-- ROW 3: DATA PLANE + RLS (LEFT) & DEPENDENCY GRAPH + AI (RIGHT)         -->
+  <!-- ROW 2: CONTROL PLANE & OBSERVABILITY  |  SCANNER & COST ENGINE         -->
   <!-- ====================================================================== -->
 
-  <!-- 4. POSTGRESQL RLS, REDIS & DR -->
-  <rect x="48" y="562" width="716" height="186" rx="14" fill="url(#panel-slate)" stroke="#38bdf8" stroke-opacity="0.6" stroke-width="1.4" />
-  <rect x="68" y="576" width="320" height="24" rx="6" fill="#0b1f3b" stroke="#38bdf8" stroke-opacity="0.6" />
-  <text x="80" y="592" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#7dd3fc">4. POSTGRESQL RLS, REDIS &amp; AUDIT</text>
-  <text x="744" y="592" text-anchor="end" font-family="ui-monospace, monospace" font-size="10.5" fill="#7dd3fc">TLS · Bounded Pools</text>
+  <!-- BLOCK 2: NEXT.JS 15 CONTROL PLANE -->
+  <g filter="url(#shadow)">
+    <rect x="48" y="320" width="716" height="196" rx="16" fill="url(#card-sky)" stroke="url(#b-sky)" stroke-width="1.4" />
+    <line x1="72" y1="321" x2="740" y2="321" stroke="#7dd3fc" stroke-opacity="0.22" stroke-width="1" />
+  </g>
+  <rect x="68" y="334" width="24" height="24" rx="7" fill="#0d294d" stroke="#38bdf8" stroke-opacity="0.8" />
+  <rect x="74" y="340" width="12" height="12" rx="2" fill="none" stroke="#38bdf8" stroke-width="1.4" />
+  <line x1="74" y1="344.5" x2="86" y2="344.5" stroke="#38bdf8" stroke-width="1.2" />
+  <text x="102" y="351" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.2" font-weight="700" fill="#bae6fd">02 · NEXT.JS 15 CONTROL PLANE &amp; OBSERVABILITY</text>
+  <text x="742" y="351" text-anchor="end" font-family="ui-monospace, monospace" font-size="10.2" fill="#7dd3fc">18 App &amp; API Routes · React 18</text>
 
-  <rect x="68" y="612" width="330" height="118" rx="10" fill="#090f1d" stroke="#283548" />
-  <text x="82" y="636" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Postgres RLS &amp; Schema Indexes</text>
-  <text x="82" y="658" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• tenant_isolation_policy (SET LOCAL app.tenant_email)</text>
-  <text x="82" y="678" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• CTE stats aggregation + 8 composite/partial indexes</text>
-  <text x="82" y="698" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• BEGIN/COMMIT batching · costpilot_dashboard role</text>
-  <text x="82" y="718" font-family="ui-monospace, monospace" font-size="9.8" fill="#7dd3fc">pg.Pool max:10 · ThreadedPool · 8s timeout</text>
+  <rect x="68" y="370" width="330" height="128" rx="11" fill="#070f1e" stroke="#1b3457" />
+  <text x="84" y="394" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Multi-Tenant Portal &amp; AI Chatbot</text>
+  <text x="84" y="415" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• Tenant isolation; Secret Key in RAM only</text>
+  <text x="84" y="435" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• Redesign Studio, Findings, PRs, Benchmark</text>
+  <text x="84" y="455" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#7dd3fc">• /api/chat: Strategy Router + 500-LRU</text>
+  <rect x="84" y="468" width="214" height="20" rx="5" fill="#0e2240" stroke="#1d4ed8" stroke-opacity="0.45" />
+  <text x="191" y="482" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.5" fill="#93c5fd">O(1) Fast Redact · P99 -75.8%</text>
 
-  <rect x="414" y="612" width="330" height="118" rx="10" fill="#090f1d" stroke="#283548" />
-  <text x="428" y="636" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Redis Atomic State &amp; Crypto DR</text>
-  <text x="428" y="658" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• Cross-replica SET NX reset claim + used_reset_tokens</text>
-  <text x="428" y="678" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• AES-256-GCM Role ARNs + salted scrypt credentials</text>
-  <text x="428" y="698" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• SSRF IP metadata block + immutable audit_log</text>
-  <text x="428" y="718" font-family="ui-monospace, monospace" font-size="10" fill="#6ee7b7">dr-backup-restore.sh (pg_dump + SHA-256 + AES-256)</text>
+  <rect x="414" y="370" width="330" height="128" rx="11" fill="#070f1e" stroke="#1b3457" />
+  <text x="430" y="394" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Resilience, Tracing &amp; Metrics</text>
+  <text x="430" y="415" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• 6 CircuitBreakers + Full-Jitter Backoff</text>
+  <text x="430" y="435" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• W3C traceparent + O(1) Circular Span Ring</text>
+  <text x="430" y="455" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#7dd3fc">• Protected Prometheus /api/metrics + Grafana</text>
+  <rect x="430" y="468" width="224" height="20" rx="5" fill="#0e2240" stroke="#1d4ed8" stroke-opacity="0.45" />
+  <text x="542" y="482" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.5" fill="#93c5fd">Bearer Guard · OTel · 503 Health</text>
 
-  <!-- 5. 90-DAY DEPENDENCY GRAPH & REDACTED AI -->
-  <rect x="836" y="562" width="716" height="186" rx="14" fill="url(#panel-violet)" stroke="#a78bfa" stroke-opacity="0.7" stroke-width="1.4" />
-  <rect x="856" y="576" width="320" height="24" rx="6" fill="#21183d" stroke="#a78bfa" stroke-opacity="0.7" />
-  <text x="868" y="592" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#ddd6fe">5. 90d DEP GRAPH &amp; REDACTED AI</text>
-  <text x="1532" y="592" text-anchor="end" font-family="ui-monospace, monospace" font-size="10.5" fill="#c4b5fd">Deterministic Pre-LLM Proof</text>
+  <!-- BLOCK 3: READ-ONLY SCANNER & COST ENGINE -->
+  <g filter="url(#shadow)">
+    <rect x="836" y="320" width="716" height="196" rx="16" fill="url(#card-neutral)" stroke="url(#b-slate)" stroke-width="1.3" />
+    <line x1="860" y1="321" x2="1528" y2="321" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1" />
+  </g>
+  <rect x="856" y="334" width="24" height="24" rx="7" fill="#17253f" stroke="#94a3b8" stroke-opacity="0.6" />
+  <circle cx="867" cy="345" r="4.5" fill="none" stroke="#cbd5e1" stroke-width="1.4" />
+  <line x1="870.5" y1="348.5" x2="874.5" y2="352.5" stroke="#cbd5e1" stroke-width="1.5" stroke-linecap="round" />
+  <text x="890" y="351" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.2" font-weight="700" fill="#f1f5f9">03 · READ-ONLY SCANNER &amp; FINOPS ENGINE</text>
+  <text x="1532" y="351" text-anchor="end" font-family="ui-monospace, monospace" font-size="10.2" fill="#94a3b8">Node SDK · Python CronJob</text>
 
-  <rect x="856" y="612" width="330" height="118" rx="10" fill="#100c20" stroke="#4c1d95" />
-  <text x="870" y="636" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Directed Dependency Graph</text>
-  <text x="870" y="658" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#ddd6fe">• O(deg(v)) indexed VPC Flow + CloudTrail + Route53</text>
-  <text x="870" y="678" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#ddd6fe">• Blocks Day-30 batch &amp; DR standby deletes PRE-LLM</text>
-  <text x="870" y="698" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#c4b5fd">• Emits tamper-evident DeletionProof (proof_sha256)</text>
-  <text x="870" y="718" font-family="ui-monospace, monospace" font-size="10" fill="#c4b5fd">agent/dependency_graph.py</text>
+  <rect x="856" y="370" width="330" height="128" rx="11" fill="#070c17" stroke="#1e293b" />
+  <text x="872" y="394" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Batched Cloud Collector</text>
+  <text x="872" y="415" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• Bounded 6-region worker concurrency pool</text>
+  <text x="872" y="435" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• 50x CloudWatch GetMetricData CPU batches</text>
+  <text x="872" y="455" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• Partner --audit-accounts (SHA-256 IDs)</text>
+  <rect x="872" y="468" width="218" height="20" rx="5" fill="#131c2e" stroke="#334155" />
+  <text x="981" y="482" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.5" fill="#cbd5e1">aws-scanner.ts · ec2_idle.py</text>
 
-  <rect x="1202" y="612" width="330" height="118" rx="10" fill="#100c20" stroke="#4c1d95" />
-  <text x="1216" y="636" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Sanitized AI Verdict Engine</text>
-  <text x="1216" y="658" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• Redacts 12-digit IDs, ARNs, AKIA keys, URIs, IPs</text>
-  <text x="1216" y="678" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• Amazon Bedrock / Gemini Free + Backoff Jitter</text>
-  <text x="1216" y="698" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• JSON Schema validation -> (delete | resize | ignore)</text>
-  <text x="1216" y="718" font-family="ui-monospace, monospace" font-size="10" fill="#c4b5fd">agent/bedrock_client.py + strict retry fallback</text>
+  <rect x="1202" y="370" width="330" height="128" rx="11" fill="#070c17" stroke="#1e293b" />
+  <text x="1218" y="394" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Pricing &amp; Trap Analyzers</text>
+  <text x="1218" y="415" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• 730h On-Demand, gp2/gp3, EIP &amp; RDS heuristics</text>
+  <text x="1218" y="435" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• Cross-AZ ($0.02/GB) &amp; NAT S3 ($0.045/GB)</text>
+  <text x="1218" y="455" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• Well-Architected &amp; Trusted Advisor reviews</text>
+  <rect x="1218" y="468" width="222" height="20" rx="5" fill="#131c2e" stroke="#334155" />
+  <text x="1329" y="482" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.5" fill="#cbd5e1">aws-analyzer.ts · --benchmark 5/5</text>
+
+  <!-- ====================================================================== -->
+  <!-- ROW 3: POSTGRES RLS + REDIS (LEFT)  |  90D DEP GRAPH + AI (RIGHT)      -->
+  <!-- ====================================================================== -->
+
+  <!-- BLOCK 4: POSTGRESQL RLS, REDIS & DR -->
+  <g filter="url(#shadow)">
+    <rect x="48" y="570" width="716" height="188" rx="16" fill="url(#card-neutral)" stroke="url(#b-sky)" stroke-width="1.2" />
+    <line x1="72" y1="571" x2="740" y2="571" stroke="#38bdf8" stroke-opacity="0.18" stroke-width="1" />
+  </g>
+  <!-- Database cylinder icon -->
+  <rect x="68" y="584" width="24" height="24" rx="7" fill="#0d294d" stroke="#38bdf8" stroke-opacity="0.6" />
+  <ellipse cx="80" cy="591" rx="6" ry="2.2" fill="none" stroke="#38bdf8" stroke-width="1.3" />
+  <path d="M 74 591 V 601 C 74 602.2 86 602.2 86 601 V 591" fill="none" stroke="#38bdf8" stroke-width="1.3" />
+  <text x="102" y="601" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.2" font-weight="700" fill="#bae6fd">04 · POSTGRESQL RLS, REDIS &amp; AUDIT LEDGER</text>
+  <text x="742" y="601" text-anchor="end" font-family="ui-monospace, monospace" font-size="10.2" fill="#7dd3fc">TLS · Bounded Pools</text>
+
+  <rect x="68" y="620" width="330" height="120" rx="11" fill="#070c17" stroke="#1e293b" />
+  <text x="84" y="644" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Postgres RLS &amp; Schema Indexes</text>
+  <text x="84" y="665" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• tenant_isolation_policy (SET LOCAL GUC)</text>
+  <text x="84" y="685" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• CTE stats + 8 composite/partial indexes</text>
+  <text x="84" y="705" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• BEGIN/COMMIT batch writes · 8s timeout</text>
+  <rect x="84" y="716" width="234" height="18" rx="4" fill="#0d1e36" stroke="#1e3a5f" />
+  <text x="201" y="728" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.2" fill="#7dd3fc">pg.Pool max:10 · costpilot_dashboard</text>
+
+  <rect x="414" y="620" width="330" height="120" rx="11" fill="#070c17" stroke="#1e293b" />
+  <text x="430" y="644" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Redis Atomic Locks &amp; Crypto DR</text>
+  <text x="430" y="665" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• SET NX EX reset claim + used_reset_tokens</text>
+  <text x="430" y="685" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• AES-256-GCM Role ARNs + SSRF IP block</text>
+  <text x="430" y="705" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• Immutable audit_log &amp; SHA-256 backups</text>
+  <rect x="430" y="716" width="218" height="18" rx="4" fill="#09221a" stroke="#065f46" />
+  <text x="539" y="728" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.2" fill="#6ee7b7">dr-backup-restore.sh (AES-256)</text>
+
+  <!-- BLOCK 5: 90-DAY DEPENDENCY GRAPH & SANITIZED AI -->
+  <g filter="url(#shadow)">
+    <rect x="836" y="570" width="716" height="188" rx="16" fill="url(#card-violet)" stroke="url(#b-violet)" stroke-width="1.3" />
+    <line x1="860" y1="571" x2="1528" y2="571" stroke="#ddd6fe" stroke-opacity="0.18" stroke-width="1" />
+  </g>
+  <!-- Graph Nodes Icon -->
+  <rect x="856" y="584" width="24" height="24" rx="7" fill="#281b4b" stroke="#a78bfa" stroke-opacity="0.7" />
+  <circle cx="863.5" cy="593" r="2" fill="#ddd6fe" />
+  <circle cx="872.5" cy="593" r="2" fill="#ddd6fe" />
+  <circle cx="868" cy="601" r="2" fill="#ddd6fe" />
+  <line x1="863.5" y1="593" x2="872.5" y2="593" stroke="#a78bfa" stroke-width="1.1" />
+  <line x1="863.5" y1="593" x2="868" y2="601" stroke="#a78bfa" stroke-width="1.1" />
+  <line x1="872.5" y1="593" x2="868" y2="601" stroke="#a78bfa" stroke-width="1.1" />
+  <text x="890" y="601" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.2" font-weight="700" fill="#ede9fe">05 · 90-DAY DEPENDENCY GRAPH &amp; REDACTED AI</text>
+  <text x="1532" y="601" text-anchor="end" font-family="ui-monospace, monospace" font-size="10.2" fill="#c4b5fd">Pre-LLM Deterministic Proof</text>
+
+  <rect x="856" y="620" width="330" height="120" rx="11" fill="#0d091c" stroke="#3b1d6e" />
+  <text x="872" y="644" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Directed Dependency Graph</text>
+  <text x="872" y="665" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#ddd6fe">• O(deg(v)) indexed Flow + Trail + Route53</text>
+  <text x="872" y="685" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#ddd6fe">• Blocks DR standby &amp; Day-30 batch deletes</text>
+  <text x="872" y="705" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#c4b5fd">• Emits signed DeletionProof digest</text>
+  <rect x="872" y="716" width="198" height="18" rx="4" fill="#1e133b" stroke="#5b21b6" />
+  <text x="971" y="728" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.2" fill="#ddd6fe">dependency_graph.py</text>
+
+  <rect x="1202" y="620" width="330" height="120" rx="11" fill="#0d091c" stroke="#3b1d6e" />
+  <text x="1218" y="644" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Sanitized AI Verdict Engine</text>
+  <text x="1218" y="665" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• Redacts Account IDs, ARNs, Keys, IPs</text>
+  <text x="1218" y="685" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• Bedrock / Gemini Free + Backoff Jitter</text>
+  <text x="1218" y="705" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• Strict JSON -&gt; (delete | resize | ignore)</text>
+  <rect x="1218" y="716" width="212" height="18" rx="4" fill="#1e133b" stroke="#5b21b6" />
+  <text x="1324" y="728" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.2" fill="#ddd6fe">bedrock_client.py · strict retry</text>
 
   <!-- ====================================================================== -->
   <!-- ROW 4: DETERMINISTIC AST -> PRE-PR k6 GATE -> GITOPS MERGE             -->
   <!-- ====================================================================== -->
 
-  <!-- 6. GO HCLWRITE AST & GUARDRAILS -->
-  <rect x="48" y="804" width="468" height="168" rx="14" fill="url(#panel-amber)" stroke="#f59e0b" stroke-opacity="0.7" stroke-width="1.4" />
-  <rect x="68" y="818" width="278" height="24" rx="6" fill="#2c1d0d" stroke="#f59e0b" stroke-opacity="0.7" />
-  <text x="80" y="834" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#fde68a">6. GO HCLWRITE AST &amp; GUARDRAILS</text>
-  <text x="498" y="834" text-anchor="end" font-family="ui-monospace, monospace" font-size="10.5" fill="#fcd34d">Zero State Loss</text>
+  <!-- BLOCK 6: GO HCLWRITE AST & GUARDRAILS -->
+  <g filter="url(#shadow)">
+    <rect x="48" y="814" width="468" height="172" rx="16" fill="url(#card-amber)" stroke="url(#b-amber)" stroke-width="1.3" />
+    <line x1="72" y1="815" x2="492" y2="815" stroke="#fde68a" stroke-opacity="0.18" stroke-width="1" />
+  </g>
+  <rect x="68" y="828" width="24" height="24" rx="7" fill="#36240c" stroke="#fbbf24" stroke-opacity="0.7" />
+  <text x="80" y="844" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="800" fill="#fbbf24">{}</text>
+  <text x="102" y="845" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.2" font-weight="700" fill="#fef3c7">06 · GO HCL AST &amp; GUARDRAILS</text>
+  <text x="496" y="845" text-anchor="end" font-family="ui-monospace, monospace" font-size="10.2" fill="#fcd34d">Zero Destroy</text>
 
-  <text x="68" y="866" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Deterministic HCL Structural Refactor</text>
-  <text x="68" y="888" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#fef3c7">• Mutates scalar attrs across nested modules (comments preserved)</text>
-  <text x="68" y="908" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#fef3c7">• Generates deduplicated moved{} blocks avoiding DB destroy</text>
-  <text x="68" y="928" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#fef3c7">• Blocks local-exec, IAM, protected=true &amp; prevent_destroy</text>
-  <text x="68" y="952" font-family="ui-monospace, monospace" font-size="10" fill="#fcd34d">agent/hclrefactor/main.go · terraform-security.ts · guardrails.py</text>
+  <text x="68" y="878" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Deterministic HCL Structural Refactor</text>
+  <text x="68" y="900" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#fef3c7">• Edits scalar attrs in nested modules cleanly</text>
+  <text x="68" y="920" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#fef3c7">• Emits deduplicated moved{} state blocks</text>
+  <text x="68" y="940" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#fef3c7">• Blocks local-exec, IAM &amp; protected locks</text>
+  <rect x="68" y="954" width="330" height="20" rx="5" fill="#24190c" stroke="#78350f" />
+  <text x="233" y="968" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.4" fill="#fcd34d">hclrefactor/main.go · terraform-security.ts</text>
 
-  <!-- 7. PRE-PR EPHEMERAL STAGING & k6 P99 GATE -->
-  <rect x="566" y="804" width="468" height="168" rx="14" fill="url(#panel-slate)" stroke="#38bdf8" stroke-opacity="0.6" stroke-width="1.4" />
-  <rect x="586" y="818" width="276" height="24" rx="6" fill="#0b1f3b" stroke="#38bdf8" stroke-opacity="0.6" />
-  <text x="598" y="834" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#7dd3fc">7. EPHEMERAL STAGING &amp; k6 GATE</text>
-  <text x="1016" y="834" text-anchor="end" font-family="ui-monospace, monospace" font-size="10.5" fill="#7dd3fc">P99 &lt;= +5%</text>
+  <!-- BLOCK 7: EPHEMERAL STAGING & k6 GATE -->
+  <g filter="url(#shadow)">
+    <rect x="566" y="814" width="468" height="172" rx="16" fill="url(#card-neutral)" stroke="url(#b-sky)" stroke-width="1.3" />
+    <line x1="590" y1="815" x2="1010" y2="815" stroke="#7dd3fc" stroke-opacity="0.18" stroke-width="1" />
+  </g>
+  <rect x="586" y="828" width="24" height="24" rx="7" fill="#0d294d" stroke="#38bdf8" stroke-opacity="0.7" />
+  <path d="M 592 844 A 6 6 0 1 1 604 844" fill="none" stroke="#38bdf8" stroke-width="1.4" stroke-linecap="round" />
+  <line x1="598" y1="844" x2="602" y2="838" stroke="#34d399" stroke-width="1.6" stroke-linecap="round" />
+  <text x="620" y="845" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.2" font-weight="700" fill="#bae6fd">07 · EPHEMERAL STAGING &amp; k6 GATE</text>
+  <text x="1014" y="845" text-anchor="end" font-family="ui-monospace, monospace" font-size="10.2" fill="#7dd3fc">P99 &lt;= +5%</text>
 
-  <text x="586" y="866" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Pre-PR Tail-Latency Verification Harness</text>
-  <text x="586" y="888" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• Spins up isolated ephemeral Terraform staging workspace</text>
-  <text x="586" y="908" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• Replays HTTP traffic via k6 against baseline vs candidate</text>
-  <text x="586" y="928" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#cbd5e1">• Aborts PR &amp; rolls back .tf if P99 &gt; +5% or errors increase</text>
-  <text x="586" y="952" font-family="ui-monospace, monospace" font-size="10" fill="#7dd3fc">agent/load_verifier.py · benchmark-audit.sh</text>
+  <text x="586" y="878" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Pre-PR Tail-Latency Verification</text>
+  <text x="586" y="900" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• Spins up isolated ephemeral Terraform workspace</text>
+  <text x="586" y="920" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• Replays HTTP load via k6 (baseline vs target)</text>
+  <text x="586" y="940" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#cbd5e1">• Aborts PR &amp; rolls back if P99 regresses &gt; 5%</text>
+  <rect x="586" y="954" width="268" height="20" rx="5" fill="#0d1e36" stroke="#1e3a5f" />
+  <text x="720" y="968" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.4" fill="#7dd3fc">load_verifier.py · benchmark-audit.sh</text>
 
-  <!-- 8. GITHUB PR & HUMAN MERGE CI/CD -->
-  <rect x="1084" y="804" width="468" height="168" rx="14" fill="url(#panel-green)" stroke="#34d399" stroke-opacity="0.75" stroke-width="1.5" />
-  <rect x="1104" y="818" width="276" height="24" rx="6" fill="#0d2f22" stroke="#34d399" stroke-opacity="0.7" />
-  <text x="1116" y="834" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#6ee7b7">8. GITOPS PR &amp; HUMAN MERGE CI/CD</text>
-  <text x="1534" y="834" text-anchor="end" font-family="ui-monospace, monospace" font-size="10.5" fill="#6ee7b7">Merge Gate</text>
+  <!-- BLOCK 8: GITOPS PR & HUMAN MERGE CI/CD -->
+  <g filter="url(#shadow)">
+    <rect x="1084" y="814" width="468" height="172" rx="16" fill="url(#card-emerald)" stroke="url(#b-emerald)" stroke-width="1.4" />
+    <line x1="1108" y1="815" x2="1528" y2="815" stroke="#6ee7b7" stroke-opacity="0.22" stroke-width="1" />
+  </g>
+  <rect x="1104" y="828" width="24" height="24" rx="7" fill="#0a3324" stroke="#34d399" stroke-opacity="0.8" />
+  <circle cx="1112.5" cy="835" r="2" fill="none" stroke="#6ee7b7" stroke-width="1.3" />
+  <circle cx="1112.5" cy="845" r="2" fill="none" stroke="#6ee7b7" stroke-width="1.3" />
+  <circle cx="1120" cy="843" r="2" fill="none" stroke="#6ee7b7" stroke-width="1.3" />
+  <line x1="1112.5" y1="837" x2="1112.5" y2="843" stroke="#6ee7b7" stroke-width="1.2" />
+  <path d="M 1112.5 837 C 1116 837 1120 839 1120 841" fill="none" stroke="#6ee7b7" stroke-width="1.2" />
+  <text x="1138" y="845" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.2" font-weight="700" fill="#d1fae5">08 · GITOPS PR &amp; HUMAN MERGE CI/CD</text>
+  <text x="1532" y="845" text-anchor="end" font-family="ui-monospace, monospace" font-size="10.2" fill="#6ee7b7">Merge Gate</text>
 
-  <text x="1104" y="866" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Reviewed PRs, Remote Lock &amp; Rollback</text>
-  <text x="1104" y="888" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#d1fae5">• Opens branch + PR w/ HCL diff, moves.tf &amp; k6 P99 table</text>
-  <text x="1104" y="908" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#d1fae5">• GitHub Actions runs Go, Python, TS &amp; terraform plan gates</text>
-  <text x="1104" y="928" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#d1fae5">• Applies ONLY after human merge; 1-step git revert rollback</text>
-  <text x="1104" y="952" font-family="ui-monospace, monospace" font-size="10" fill="#6ee7b7">.github/workflows/terraform-cicd.yml · S3/DynamoDB lock</text>
+  <text x="1104" y="878" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="13.5" font-weight="700" fill="#f8fafc">Reviewed PRs, State Lock &amp; Rollback</text>
+  <text x="1104" y="900" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#d1fae5">• Opens branch + PR w/ HCL diff &amp; k6 P99 table</text>
+  <text x="1104" y="920" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#d1fae5">• CI validates Go, Python, TS &amp; terraform plan</text>
+  <text x="1104" y="940" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11.3" fill="#d1fae5">• Applies post-merge only; 1-step git revert</text>
+  <rect x="1104" y="954" width="322" height="20" rx="5" fill="#09221a" stroke="#065f46" />
+  <text x="1265" y="968" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.4" fill="#6ee7b7">terraform-cicd.yml · S3 / DynamoDB Lock</text>
 
   <!-- ====================================================================== -->
   <!-- FOOTER EVIDENCE BAR                                                    -->
   <!-- ====================================================================== -->
-  <rect x="48" y="996" width="1504" height="44" rx="10" fill="#0d1322" stroke="#283548" stroke-width="1.2" />
-  <text x="72" y="1023" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700" fill="#6ee7b7">VERIFIED EVIDENCE:</text>
-  <text x="218" y="1023" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" fill="#cbd5e1">Go AST + Lock 4/4  ·  Agent 27/27  ·  Scanner 18/18 + 5/5 Benchmark  ·  Dashboard 29/29  ·  2-Replica Redis &amp; Reset Race  ·  100-500 VU k6</text>
+  <rect x="48" y="1010" width="1504" height="44" rx="12" fill="#090f1e" stroke="#1e293b" stroke-width="1.3" />
+  <circle cx="72" cy="1032" r="4" fill="#34d399" />
+  <text x="86" y="1036" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.4" font-weight="700" fill="#6ee7b7">VERIFIED EVIDENCE:</text>
+  <text x="228" y="1036" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.4" fill="#cbd5e1">Go AST + Lock 4/4  ·  Agent 27/27  ·  Scanner 18/18 + 5/5 Benchmark  ·  Dashboard 29/29  ·  2-Replica Redis &amp; Reset Race  ·  100–500 VU k6</text>
 
   <!-- ====================================================================== -->
-  <!-- CLEAN ORTHOGONAL DATA FLOW CONNECTORS (ZERO COLLISIONS)                -->
+  <!-- SMOOTH DATA-FLOW CONNECTORS WITH TERMINAL NODES                        -->
   <!-- ====================================================================== -->
 
-  <!-- 1 -> 2: Ingress -> Control Plane -->
-  <line x1="406" y1="260" x2="406" y2="308" stroke="#38bdf8" stroke-width="2" marker-end="url(#m-blue)" />
-  <rect x="276" y="274" width="260" height="20" rx="5" fill="#070b14" stroke="#1e293b" />
-  <text x="406" y="288" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="#7dd3fc">HTTPS · NextAuth JWE · Rate Limit</text>
+  <!-- 01 -> 02: Ingress -> Control Plane -->
+  <circle cx="406" cy="266" r="3.5" fill="#38bdf8" />
+  <line x1="406" y1="266" x2="406" y2="312" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-sky)" />
+  <rect x="280" y="280" width="252" height="20" rx="10" fill="#060b16" stroke="#1e3a5f" />
+  <text x="406" y="294" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.8" fill="#7dd3fc">HTTPS · NextAuth JWE · Rate Limit</text>
 
-  <!-- 9 -> 3: AWS -> Read-Only Scanner -->
-  <line x1="1194" y1="260" x2="1194" y2="308" stroke="#fbbf24" stroke-width="2" marker-end="url(#m-amber)" />
-  <rect x="1062" y="274" width="264" height="20" rx="5" fill="#070b14" stroke="#451a03" />
-  <text x="1194" y="288" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="#fcd34d">Read-Only Describe* &amp; CW Batch</text>
+  <!-- 09 -> 03: Target AWS -> Read-Only Scanner -->
+  <circle cx="1194" cy="266" r="3.5" fill="#fbbf24" />
+  <line x1="1194" y1="266" x2="1194" y2="312" stroke="#fbbf24" stroke-width="2" marker-end="url(#arr-amber)" />
+  <rect x="1068" y="280" width="252" height="20" rx="10" fill="#060b16" stroke="#78350f" />
+  <text x="1194" y="294" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.8" fill="#fcd34d">Read-Only Describe* &amp; CW Batch</text>
 
-  <!-- 2 <-> 3: Control Plane <-> Scanner -->
-  <line x1="764" y1="404" x2="828" y2="404" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#m-blue)" />
-  <line x1="836" y1="424" x2="772" y2="424" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#m-slate)" />
+  <!-- 02 <-> 03: Control Plane <-> Scanner -->
+  <line x1="764" y1="408" x2="828" y2="408" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arr-sky)" />
+  <line x1="836" y1="428" x2="772" y2="428" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#arr-slate)" />
 
-  <!-- 2 <-> 4: Control Plane <-> Postgres RLS & Redis -->
-  <line x1="406" y1="506" x2="406" y2="554" stroke="#38bdf8" stroke-width="2" marker-end="url(#m-blue)" />
-  <rect x="268" y="520" width="276" height="20" rx="5" fill="#070b14" stroke="#1e293b" />
-  <text x="406" y="534" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="#7dd3fc">TX + SET LOCAL owner_email · Auth/Metrics</text>
+  <!-- 02 <-> 04: Control Plane <-> Postgres RLS -->
+  <circle cx="406" cy="516" r="3.5" fill="#38bdf8" />
+  <line x1="406" y1="516" x2="406" y2="562" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-sky)" />
+  <rect x="272" y="530" width="268" height="20" rx="10" fill="#060b16" stroke="#1e3a5f" />
+  <text x="406" y="544" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.8" fill="#7dd3fc">TX + SET LOCAL tenant · Auth/Metrics</text>
 
-  <!-- 3 -> 4: Scanner -> DB Batch -->
-  <path d="M 960 506 L 960 530 L 660 530 L 660 554" fill="none" stroke="#94a3b8" stroke-width="1.7" marker-end="url(#m-slate)" />
-  <rect x="706" y="520" width="166" height="20" rx="5" fill="#070b14" stroke="#1e293b" />
-  <text x="789" y="534" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="#cbd5e1">Batched Findings TX</text>
+  <!-- 03 -> 04: Batched Findings TX (curved elbow) -->
+  <circle cx="960" cy="516" r="3.5" fill="#94a3b8" />
+  <path d="M 960 516 L 960 532 Q 960 540 952 540 L 668 540 Q 660 540 660 548 L 660 562" fill="none" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#arr-slate)" />
+  <rect x="708" y="530" width="164" height="20" rx="10" fill="#060b16" stroke="#334155" />
+  <text x="790" y="544" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.8" fill="#cbd5e1">Batched Findings TX</text>
 
-  <!-- 3 -> 5: Scanner -> Dep Graph + AI -->
-  <line x1="1194" y1="506" x2="1194" y2="554" stroke="#a78bfa" stroke-width="2" marker-end="url(#m-violet)" />
-  <rect x="1082" y="520" width="224" height="20" rx="5" fill="#070b14" stroke="#4c1d95" />
-  <text x="1194" y="534" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="#ddd6fe">Sanitized Resource Telemetry</text>
+  <!-- 03 -> 05: Scanner -> Dep Graph + AI -->
+  <circle cx="1194" cy="516" r="3.5" fill="#a78bfa" />
+  <line x1="1194" y1="516" x2="1194" y2="562" stroke="#a78bfa" stroke-width="2" marker-end="url(#arr-violet)" />
+  <rect x="1084" y="530" width="220" height="20" rx="10" fill="#060b16" stroke="#5b21b6" />
+  <text x="1194" y="544" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.8" fill="#ddd6fe">Sanitized Resource Telemetry</text>
 
-  <!-- 4 <-> 5: DB <-> AI/Graph -->
-  <line x1="764" y1="650" x2="828" y2="650" stroke="#94a3b8" stroke-width="1.7" marker-end="url(#m-slate)" />
-  <line x1="836" y1="670" x2="772" y2="670" stroke="#a78bfa" stroke-width="1.7" marker-end="url(#m-violet)" />
+  <!-- 04 <-> 05: Postgres <-> Dep Graph + AI -->
+  <line x1="764" y1="654" x2="828" y2="654" stroke="#94a3b8" stroke-width="1.7" marker-end="url(#arr-slate)" />
+  <line x1="836" y1="674" x2="772" y2="674" stroke="#a78bfa" stroke-width="1.7" marker-end="url(#arr-violet)" />
 
-  <!-- 5 -> 6: Dep Graph + AI -> Go AST Refactor -->
-  <path d="M 1030 748 L 1030 776 L 282 776 L 282 796" fill="none" stroke="#a78bfa" stroke-width="2" marker-end="url(#m-violet)" />
-  <rect x="488" y="766" width="336" height="20" rx="5" fill="#070b14" stroke="#4c1d95" />
-  <text x="656" y="780" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" fill="#ddd6fe">90d DeletionProof + Strict JSON Verdict</text>
+  <!-- 05 -> 06: 90d Dep Graph + AI -> Go AST (curved elbow) -->
+  <circle cx="1030" cy="758" r="3.5" fill="#a78bfa" />
+  <path d="M 1030 758 L 1030 778 Q 1030 786 1022 786 L 290 786 Q 282 786 282 794 L 282 806" fill="none" stroke="#a78bfa" stroke-width="2" marker-end="url(#arr-violet)" />
+  <rect x="488" y="776" width="336" height="20" rx="10" fill="#060b16" stroke="#5b21b6" />
+  <text x="656" y="790" text-anchor="middle" font-family="ui-monospace, monospace" font-size="9.8" fill="#ddd6fe">90d DeletionProof + Strict JSON Verdict</text>
 
-  <!-- 6 -> 7 -> 8 Horizontal Execution Pipeline -->
-  <line x1="516" y1="888" x2="558" y2="888" stroke="#fbbf24" stroke-width="2.2" marker-end="url(#m-amber)" />
-  <line x1="1034" y1="888" x2="1076" y2="888" stroke="#34d399" stroke-width="2.2" marker-end="url(#m-green)" />
+  <!-- 06 -> 07 -> 08 Horizontal Verification Bus -->
+  <circle cx="516" cy="900" r="3.5" fill="#fbbf24" />
+  <line x1="516" y1="900" x2="558" y2="900" stroke="#fbbf24" stroke-width="2.2" marker-end="url(#arr-amber)" />
+  <circle cx="1034" cy="900" r="3.5" fill="#34d399" />
+  <line x1="1034" y1="900" x2="1076" y2="900" stroke="#34d399" stroke-width="2.2" marker-end="url(#arr-emerald)" />
 
-  <!-- 8 -> 9: Outer Right Margin Return Bus: GitOps Merge -> Target AWS Apply -->
-  <path d="M 1552 888 L 1576 888 L 1576 186 L 1560 186" fill="none" stroke="#34d399" stroke-width="2.2" marker-end="url(#m-green)" />
-  <rect x="1485" y="518" width="182" height="24" rx="5" fill="#0d261d" stroke="#34d399" stroke-opacity="0.7" transform="rotate(-90 1576 530)" />
-  <text x="1576" y="534" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.2" font-weight="700" fill="#6ee7b7" transform="rotate(-90 1576 530)">Merge -&gt; terraform apply</text>
+  <!-- 08 -> 09: Outer Return Bus: Merge -> terraform apply -->
+  <circle cx="1552" cy="900" r="3.5" fill="#34d399" />
+  <path d="M 1552 900 L 1568 900 Q 1576 900 1576 892 L 1576 196 Q 1576 188 1568 188 L 1560 188" fill="none" stroke="#34d399" stroke-width="2.2" marker-end="url(#arr-emerald)" />
+  <rect x="1484" y="532" width="184" height="24" rx="12" fill="#0b241b" stroke="#34d399" stroke-opacity="0.7" transform="rotate(-90 1576 544)" />
+  <text x="1576" y="548" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10.2" font-weight="700" fill="#6ee7b7" transform="rotate(-90 1576 544)">Merge -&gt; terraform apply</text>
 </svg>
